@@ -78,7 +78,12 @@ resource "aws_iam_role_policy" "host" {
     { Effect = "Allow", Action = ["ssm:UpdateInstanceInformation", "ssmmessages:CreateControlChannel", "ssmmessages:CreateDataChannel", "ssmmessages:OpenControlChannel", "ssmmessages:OpenDataChannel", "ecr:GetAuthorizationToken"], Resource = "*" },
     { Effect = "Allow", Action = ["ssm:GetParameter"], Resource = [for key in ["tunnel-token", "turnstile-secret", "turnstile-sitekey", "accounts"] : "arn:aws:ssm:us-east-2:${local.account}:parameter/modelport/${key}"] },
     {
-      Effect = "Allow", Action = ["ses:SendEmail"], Resource = "arn:aws:ses:us-east-2:${local.account}:identity/auth.robhiles.com",
+      # SES in the sandbox authorizes both the domain and verified destination identity.
+      # Both resources remain subject to the same exact sender/recipient conditions.
+      Effect = "Allow", Action = ["ses:SendEmail"], Resource = [
+        "arn:aws:ses:us-east-2:${local.account}:identity/auth.robhiles.com",
+        "arn:aws:ses:us-east-2:${local.account}:identity/${var.mail_recipient}"
+      ],
       Condition = {
         StringEquals                = { "ses:FromAddress" = "signin@auth.robhiles.com" },
         "ForAllValues:StringEquals" = { "ses:Recipients" = [var.mail_recipient] },
