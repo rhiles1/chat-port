@@ -2,7 +2,7 @@
 
 ModelPort streams replies from **Gemma 3 12B** through Spring Boot and Nginx into an Angular workspace. The optional GPU profile runs Ollama on a private Docker network with cloud features disabled. The base configuration runs the deterministic Java demo. No hosted inference, account or API key is required.
 
-Open [Inside ModelPort](http://localhost:8080/info) or select **Tech stack** in chat. Select a layer to trace a message from Angular to Ollama. **Print** includes all four layers and a measured GPU run on one sheet. The status comes from the active provider. The benchmark describes a previous run on the hardware shown.
+Open the [technical résumé](http://localhost:8080/info) or choose **Tech stack** in chat. NGINX serves the two-page PDF directly at `/info`. The résumé covers the application, streaming protocol, identity, AWS deployment and local GPU measurements. The chat and privacy links open a new tab.
 
 The [public AWS demo](https://chat.robhiles.com/) runs the Java provider and streams **Hello, world!** Start as a guest or choose **Sign in**. Cloudflare Tunnel connects the site to AWS. Turnstile checks new guest sessions and email code requests. See the [privacy notice](https://chat.robhiles.com/privacy) and [deployment and recovery guide](docs/hosting.md).
 
@@ -66,7 +66,7 @@ docker compose down
 
 ### Switch to the demo
 
-Stop the local stack with `docker compose down`, then run `docker compose -f compose.yaml up -d --build --wait` for the Java demo. Check its status under **Tech stack**. This selects only the four base services. Use `docker compose -f compose.yaml down` and then the regular start command above to restore Gemma. Do not use `down -v` on your normal project. It deletes the stored data, credentials and imported weights.
+Stop the local stack with `docker compose down`, then run `docker compose -f compose.yaml up -d --build --wait` for the Java demo. Check the active provider with `(Invoke-RestMethod http://localhost:8080/api/bootstrap).model`. This selects only the four base services. Use `docker compose -f compose.yaml down` and then the regular start command above to restore Gemma. Do not use `down -v` on your normal project. It deletes the stored data, credentials and imported weights.
 
 ## What stays local
 
@@ -76,6 +76,17 @@ Stop the local stack with `docker compose down`, then run `docker compose -f com
 - Gemma uses 8,192 context tokens and at most 512 generated tokens. A conservative 7,000-byte UTF-8 input budget reserves space for formatting and output. Earlier chats remain accessible. Starting a new chat keeps demo turns out of Gemma's context.
 - Redis holds guest sessions for 30 minutes and account sessions for 24 hours. A Redis restart ends sessions. PostgreSQL stores request IDs, owner references, provider, status and timestamps separately from synced history. Deleting a chat leaves request metadata intact.
 - The `db-data` and `db-auth` volumes belong together. The first start generates a random database password shared with the API through a read-only mount. Keep both volumes when stopping. Redis is ephemeral.
+
+## Update the technical résumé
+
+The [PDF](frontend/public/ModelPort-Technical-Resume.pdf) is a dated snapshot shared by the AWS demo and the local stack. Edit [the source](docs/build_resume.py) and its edition date when the stack changes. On Windows with Segoe UI and Georgia installed, run these commands from the project root in a Python environment.
+
+```powershell
+python -m pip install reportlab==4.4.10
+python docs/build_resume.py
+```
+
+Check both pages and commit the source and PDF together. Docker builds copy the file as a static asset. The browser tests check inline display, byte ranges and chat draft preservation at `/info`.
 
 ## Verify
 

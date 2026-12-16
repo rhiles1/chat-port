@@ -1,6 +1,6 @@
 # Operating the public demo
 
-[Chat](https://chat.robhiles.com/), [the engineering overview](https://chat.robhiles.com/info) and [the privacy notice](https://chat.robhiles.com/privacy) are open to visitors. Guests can chat without an account. On the first send, complete Turnstile if prompted. The Java demo streams **Hello, world!**. Local Ollama and the Windows chat history stay on the workstation.
+[Chat](https://chat.robhiles.com/), [the technical résumé (PDF)](https://chat.robhiles.com/info) and [the privacy notice](https://chat.robhiles.com/privacy) are open to visitors. Guests can chat without an account. On the first send, complete Turnstile if prompted. The Java demo streams **Hello, world!**. Local Ollama and the Windows chat history stay on the workstation.
 
 ## Request path
 
@@ -32,7 +32,8 @@ The default local stack has no trusted email delivery. The Mailpit exercise in t
 The [workflow](../.github/workflows/delivery.yml) runs `./verify.ps1` on pull requests and main. A successful main push or manual run on main can assume ModelPortDelivery through GitHub OIDC. No static AWS keys are required. Treat changes to workflows, build contexts and release files as privileged. Review them before merging.
 
 * GitHub variables `MODELPORT_ROLE`, `MODELPORT_BUCKET` and `MODELPORT_INSTANCE` identify the target. [publish.sh](../deploy/publish.sh) builds SHA-tagged images in private ECR and uploads a five-file bundle with image digests to S3.
-* The ModelPortDeploy SSM document invokes [release.sh](../deploy/release.sh) with a 40-character revision. It checks the bundle, loopback port and demo selection before activating Compose. Health checks, /info and bootstrap must pass before /opt/modelport/current changes. Switching can briefly interrupt streams.
+* The ModelPortDeploy SSM document invokes [release.sh](../deploy/release.sh) with a 40-character revision. It checks the bundle, loopback port and demo selection before activating Compose. Health checks, the chat page, the inline PDF at `/info` and bootstrap must pass before /opt/modelport/current changes. Switching can briefly interrupt streams.
+* When changing `deploy/release.sh`, review and apply the Terraform plan for its private S3 object before merging a release that depends on it. SSM fetches that script separately from the image bundle. It uses each bundle’s NGINX configuration to select the PDF check or the legacy HTML check on rollback.
 * If activation fails the script tries to reactivate the previous revision. On the first release it removes failed containers and keeps named volumes. Inspect the SSM command status and `docker ps -a` before retrying. Never print environment files, cookies or secret values.
 * For manual rollback, select a previously verified SHA with a retained S3 bundle and both ECR digests. Check database compatibility and take a backup first. Run ModelPortDeploy against the modelport-demo instance with Revision set to that SHA. Verify the symlink, container health and a signed-in chat. Revert the faulty change in Git before the next release. The rollback does not undo schema migrations.
 * Schema V6 separates third-party Google contacts from email-code identities. Use a V6-aware release to preserve both login paths. Earlier versions cannot create non-Gmail Google accounts under the new constraint. The preceding Compose bundle also depends on the original restricted mail environment file. Keep that file for the rollback window only.
