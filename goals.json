@@ -183,6 +183,16 @@
     "role": "master",
     "evidence": "docs/progress.md#a1",
     "lastVerifiedRevision": "1ac718f018702db78527dc73de7356cdb09f3d79",
-    "next": "Check the hosted sign-in and sync paths after rollout. Google sign-in is deferred."
+    "next": "Maintain the browser and API isolation checks"
+  },
+  {
+    "id": "A2",
+    "goal": "Run hosted sign-in, verify email dispatch and restore synchronized history",
+    "dependsOn": ["A1"],
+    "status": "verified",
+    "role": "master",
+    "evidence": "docs/progress.md#a2",
+    "lastVerifiedRevision": "b8627de1b5b7ebdc8546483cfad6384cea309d29",
+    "next": "Keep the single-email restriction. Google sign-in is deferred."
   }
 ]
