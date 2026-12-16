@@ -7,6 +7,15 @@ locals {
 }
 variable "ami" { type = string }
 variable "subject" { type = string }
+variable "mail_recipient" {
+  description = "Single verified SES recipient for the private deployment"
+  type        = string
+  sensitive   = true
+  validation {
+    condition     = can(regex("^[a-z0-9._+-]+@[a-z0-9.-]+[.][a-z]+$", var.mail_recipient))
+    error_message = "A single lowercase address is required."
+  }
+}
 data "aws_subnet" "public" {
   default_for_az    = true
   availability_zone = "us-east-2a"
@@ -36,7 +45,7 @@ resource "aws_s3_bucket_versioning" "release" {
   versioning_configuration { status = "Enabled" }
 }
 resource "aws_s3_object" "host" {
-  for_each    = toset(["host.yml", "release.sh", "backup.sh"])
+  for_each    = toset(["host.yml", "release.sh", "backup.sh", "send_code.py"])
   bucket      = aws_s3_bucket.artifacts.id
   key         = "admin/${each.key}"
   source      = "../${each.key}"
@@ -67,7 +76,15 @@ resource "aws_iam_role_policy" "host" {
   name = "ModelPortRuntime"
   policy = jsonencode({ Version = "2012-10-17", Statement = [
     { Effect = "Allow", Action = ["ssm:UpdateInstanceInformation", "ssmmessages:CreateControlChannel", "ssmmessages:CreateDataChannel", "ssmmessages:OpenControlChannel", "ssmmessages:OpenDataChannel", "ecr:GetAuthorizationToken"], Resource = "*" },
-    { Effect = "Allow", Action = ["ssm:GetParameter"], Resource = [for key in ["tunnel-token", "turnstile-secret", "turnstile-sitekey"] : "arn:aws:ssm:us-east-2:${local.account}:parameter/modelport/${key}"] },
+    { Effect = "Allow", Action = ["ssm:GetParameter"], Resource = [for key in ["tunnel-token", "turnstile-secret", "turnstile-sitekey", "accounts"] : "arn:aws:ssm:us-east-2:${local.account}:parameter/modelport/${key}"] },
+    {
+      Effect = "Allow", Action = ["ses:SendEmail"], Resource = "arn:aws:ses:us-east-2:${local.account}:identity/auth.robhiles.com",
+      Condition = {
+        StringEquals                = { "ses:FromAddress" = "signin@auth.robhiles.com" },
+        "ForAllValues:StringEquals" = { "ses:Recipients" = [var.mail_recipient] },
+        Null                        = { "ses:Recipients" = "false" }
+      }
+    },
     { Effect = "Allow", Action = ["ecr:GetDownloadUrlForLayer", "ecr:BatchGetImage", "ecr:BatchCheckLayerAvailability"], Resource = local.repos },
     { Effect = "Allow", Action = ["s3:GetObject"], Resource = ["${local.data_bucket}/admin/*", "${local.data_bucket}/releases/*"] },
     { Effect = "Allow", Action = ["s3:PutObject"], Resource = "${local.data_bucket}/backups/*" }

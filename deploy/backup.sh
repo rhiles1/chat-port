@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Export only PostgreSQL application metadata, never the Docker auth volume.
+# Account, synced conversation and request data only. No browser guests or Redis sessions.
 set -euo pipefail
 umask 077
 export AWS_DEFAULT_REGION=us-east-2
