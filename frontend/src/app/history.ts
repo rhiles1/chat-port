@@ -4,7 +4,7 @@ import { DBSchema, openDB } from 'idb';
 export interface Turn {
   user: string;
   reply: string;
-  state: 'pending' | 'complete' | 'interrupted' | 'stopped' | 'failed';
+  state: 'pending' | 'complete' | 'length' | 'interrupted' | 'stopped' | 'failed';
   error?: string;
 }
 

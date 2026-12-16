@@ -9,9 +9,9 @@ import {
   LucideMessagesSquare, LucideMoon, LucidePanelLeft, LucidePencil, LucidePlus,
   LucideRotateCcw, LucideSearch, LucideSquare, LucideSun, LucideTrash, LucideX
 } from '@lucide/angular';
-import { context, download } from './conversation';
+import { bytes, context, download, Provider } from './conversation';
 import { Chat, HistoryStore, matches, titleFrom, Turn } from './history';
-import { ChatError, ReplyRequest } from './stream';
+import { bootstrap, ChatError, ReplyRequest, Unavailable } from './stream';
 
 type Modal = 'rename' | 'delete' | 'clear' | 'keys';
 
@@ -61,6 +61,20 @@ export class App {
   readonly sidebar = signal(!this.mobile());
   readonly drawer = computed(() => this.mobile() && this.sidebar());
   readonly request = signal<ReplyRequest | null>(null);
+  readonly provider = signal<Provider | null>(null);
+  readonly checking = signal(false);
+  readonly label = computed(() => {
+    if (this.checking()) return 'Checking local model…';
+    switch (this.provider()?.model) {
+      case 'demo': return 'Demo · Fixed response';
+      case 'gemma3:12b': return 'Gemma 3 12B · Local';
+      default: return 'Local server unavailable';
+    }
+  });
+  readonly charLimit = computed(() => this.provider()?.limits.maxMessageChars ?? 4000);
+  readonly byteLimit = computed(() => this.provider()?.limits.maxInputBytes ?? 65_536);
+  readonly tooManyBytes = computed(() => bytes(this.draft().trim()) > this.byteLimit());
+  readonly tooLong = computed(() => this.draft().length > this.charLimit() || this.tooManyBytes());
   readonly skipped = signal(false);
   readonly atBottom = signal(true);
   readonly toast = signal('');
@@ -69,8 +83,8 @@ export class App {
   readonly modalError = signal('');
   readonly download = download;
   readonly filtered = computed(() => this.history.chats().filter(chat => matches(chat, this.query())));
-  readonly sendable = computed(() => this.history.loaded() && !this.request() &&
-    this.draft().trim().length > 0 && this.draft().length <= 4000 && !this.offline());
+  readonly sendable = computed(() => this.history.loaded() && !this.request() && !this.checking() &&
+    this.draft().trim().length > 0 && !this.tooLong() && !this.offline());
 
   constructor() {
     this.updateTheme();
@@ -85,6 +99,26 @@ export class App {
       this.request()?.abort.abort();
     });
     void this.history.load().then(() => this.scroll());
+    void this.refresh();
+  }
+
+  private async checkModel(signal?: AbortSignal) {
+    const info = await bootstrap(signal);
+    const { model, available, limits } = info;
+    this.provider.set({ model, available, limits });
+    return info;
+  }
+
+  async refresh(): Promise<void> {
+    if (this.request() || this.checking()) return;
+    this.checking.set(true);
+    try {
+      await this.checkModel();
+    } catch {
+      this.provider.set(null);
+    } finally {
+      this.checking.set(false);
+    }
   }
 
   updateTheme(): void {
@@ -143,7 +177,7 @@ export class App {
   }
 
   async submit(retry = false): Promise<void> {
-    if (this.request() || this.offline() || (!retry && !this.sendable())) return;
+    if (this.request() || this.checking() || this.offline() || (!retry && !this.sendable())) return;
     const current = this.history.current();
     const chat: Chat = current ?? {
       id: crypto.randomUUID(), title: titleFrom(this.draft()), updated: Date.now(), turns: []
@@ -152,8 +186,7 @@ export class App {
     if (!user) return;
 
     const previous = retry ? chat.turns.slice(0, -1) : chat.turns;
-    const messages = context(previous, user);
-    this.skipped.set(messages.length < previous.length * 2 + 1);
+    this.skipped.set(false);
     const active = new ReplyRequest();
     this.request.set(active);
     if (!retry) this.draft.set('');
@@ -168,15 +201,28 @@ export class App {
     this.atBottom.set(true);
     save('pending');
     try {
+      const info = await this.checkModel(active.signal);
+      active.signal.throwIfAborted();
+      if (!info.available) throw new Unavailable('The local model is unavailable. Retry once it’s running.');
+      if (user.length > info.limits.maxMessageChars || bytes(user) > info.limits.maxInputBytes) {
+        throw new ChatError('This message exceeds the active model’s limits. Send a shorter message.');
+      }
+      const messages = context(previous, user, info);
+      this.skipped.set(messages.length < previous.length * 2 + 1);
       const state = await active.run(messages, text => {
         reply += text;
         save('pending');
-      });
+      }, info);
       save(active.stopped ? 'stopped' : state);
     } catch (error) {
       if (active.stopped) save('stopped');
-      else save(reply ? 'interrupted' : 'failed', error instanceof ChatError
-        ? error.message : 'Couldn’t connect to ModelPort. Check the local server and retry.');
+      else {
+        if (error instanceof Unavailable || !(error instanceof ChatError)) {
+          this.provider.update(value => value && { ...value, available: false });
+        }
+        save(reply ? 'interrupted' : 'failed', error instanceof ChatError
+          ? error.message : 'Couldn’t connect to ModelPort. Check the local server and retry.');
+      }
     } finally {
       this.request.set(null);
       if (!this.mobile() && !this.dialog().nativeElement.open) this.composer().nativeElement.focus();
