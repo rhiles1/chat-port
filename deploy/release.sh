@@ -12,6 +12,9 @@ sha=$1 registry=$2 bucket=$3
 [[ $sha =~ ^[0-9a-f]{40}$ ]] || fail 'invalid commit SHA'
 [[ $registry =~ ^[0-9]{12}\.dkr\.ecr\.([a-z]{2}(-[a-z]+)+-[0-9]+)\.amazonaws\.com$ ]] || fail 'invalid ECR host'
 region=${BASH_REMATCH[1]}
+MODELPORT_TURNSTILE_SITEKEY=$(aws ssm get-parameter --region "$region" --name /modelport/turnstile-sitekey --query Parameter.Value --output text)
+[[ "$MODELPORT_TURNSTILE_SITEKEY" =~ ^[a-zA-Z0-9_-]{10,100}$ ]] || fail 'invalid widget config'
+export MODELPORT_TURNSTILE_SITEKEY
 [[ $bucket =~ ^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$ && $bucket != *..* ]] || fail 'invalid bucket'
 
 base=/opt/modelport
@@ -63,7 +66,7 @@ if headers.get_content_type() != "text/html" or b"ModelPort" not in page:
     sys.exit("info check failed")
 headers, raw = get("/api/bootstrap")
 body = json.loads(raw)
-if body.get("model") != "demo" or body.get("available") is not True or not body.get("csrfToken"):
+if body.get("model") != "demo" or body.get("available") is not True or not body.get("csrfToken") or not body.get("turnstileSiteKey"):
     sys.exit("bootstrap check failed")
 if not any(c.startswith("MP_CSRF=") and "; Secure" in c for c in headers.get_all("Set-Cookie", [])):
     sys.exit("cookie check failed")

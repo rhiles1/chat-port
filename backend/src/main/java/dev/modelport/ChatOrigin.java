@@ -33,6 +33,10 @@ final class ChatOrigin {
         return !publicHost.isEmpty();
     }
 
+    String publicHost() {
+        return publicHost;
+    }
+
     void check(HttpServletRequest request, boolean mutation) {
         // TLS terminates at the edge. Never infer the public origin from forwarded headers.
         List<String> hosts = Collections.list(request.getHeaders(HttpHeaders.HOST));

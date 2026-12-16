@@ -79,11 +79,18 @@ export async function readReply(
 interface Bootstrap extends Provider {
   sessionActive: boolean;
   csrfToken: string;
+  turnstileSiteKey?: string | null;
 }
 
 async function checked(path: string, options: RequestInit): Promise<Response> {
   const result = await fetch('/api/' + path, { credentials: 'same-origin', cache: 'no-store', ...options });
   if (result.ok) return result;
+  if (result.status === 403 && path === 'sessions/guest') {
+    const problem = await result.json().catch(() => null);
+    if (problem?.code === 'verification_failed') {
+      throw new ChatError('Browser verification failed. Retry to start a new check.');
+    }
+  }
   if (result.status === 401 || result.status === 403) {
     throw new ChatError('Your guest session expired. Retry to start a new one.');
   }
@@ -110,11 +117,17 @@ export class ReplyRequest {
   private csrf?: string;
   stopped = false;
 
-  async run(messages: Message[], onText: (text: string) => void, info: Bootstrap) {
+  async run(messages: Message[], onText: (text: string) => void, info: Bootstrap,
+            verify: (siteKey: string) => Promise<string>) {
     const { signal } = this;
     if (!info.sessionActive) {
+      const headers: Record<string, string> = { 'X-CSRF-Token': info.csrfToken };
+      if (info.turnstileSiteKey) {
+        headers['X-Turnstile-Token'] = await verify(info.turnstileSiteKey);
+        signal.throwIfAborted();
+      }
       const guest = await checked('sessions/guest', {
-        signal, method: 'POST', headers: { 'X-CSRF-Token': info.csrfToken }
+        signal, method: 'POST', headers
       });
       const session: Bootstrap = await guest.json();
       if (!session.available || session.model !== info.model) {

@@ -147,7 +147,7 @@
       </div>
     </section>
   }
-  <section class="dock">
+  <section class="dock" [class.verifying]="verifying()">
     <div class="column">
       @if (!history.current()) {
         <div class="welcome">
@@ -193,6 +193,13 @@
       @if (tooManyBytes()) {
         <p class="notice" role="alert">Shorten your message to fit the {{ byteLimit() }}-byte input limit.</p>
       }
+      @if (verifying()) {
+        <p class="notice" role="status" data-testid="guest-check">
+          Checking your browser with Cloudflare…
+          <button class="recheck" (click)="stop()">Cancel</button>
+        </p>
+      }
+      <div class="challenge" #challenge></div>
       <div class="composer">
         <textarea #composer data-testid="composer" aria-label="Message" placeholder="Message ModelPort…"
           rows="2" [value]="draft()" (input)="draft.set(composer.value)" dir="auto"

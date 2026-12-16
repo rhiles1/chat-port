@@ -146,6 +146,70 @@
         daemon_reload: true
         state: "{{ 'restarted' if connector.changed or token_file.changed or connector_unit.changed else 'started' }}"
 
+    - name: Create host-only configuration directory
+      ansible.builtin.file:
+        path: /etc/modelport
+        state: directory
+        mode: '0700'
+
+    - name: Read Turnstile verification key
+      ansible.builtin.command: aws ssm get-parameter --region us-east-2 --name /modelport/turnstile-secret --with-decryption --query Parameter.Value --output text
+      register: verification
+      no_log: true
+      changed_when: false
+      failed_when: verification.rc != 0 or (verification.stdout | trim | length) < 10
+
+    - name: Mountable secret for API UID only
+      ansible.builtin.copy:
+        dest: /etc/modelport/turnstile
+        content: "{{ verification.stdout | trim }}"
+        owner: '10001'
+        mode: '0400'
+      no_log: true
+      diff: false
+
+    - name: Locate the private artifact bucket in this project
+      ansible.builtin.command: aws sts get-caller-identity --region us-east-2 --query Account --output text
+      register: aws_project
+      changed_when: false
+      failed_when: aws_project.rc != 0 or not (aws_project.stdout is match('^[0-9]{12}$'))
+
+    - name: Install daily encrypted backup service
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/modelport-backup.service
+        mode: '0644'
+        content: |
+          [Unit]
+          Description=Back up ModelPort PostgreSQL metadata
+          After=docker.service network-online.target
+          ConditionPathExists=/opt/modelport/current
+          [Service]
+          Type=oneshot
+          WorkingDirectory=/opt/modelport
+          Environment=AWS_DEFAULT_REGION=us-east-2
+          ExecStartPre=/usr/bin/aws s3 cp s3://modelport-private-{{ aws_project.stdout }}-us-east-2/admin/backup.sh backup.sh --only-show-errors
+          ExecStart=/bin/bash backup.sh modelport-private-{{ aws_project.stdout }}-us-east-2
+
+    - name: Schedule daily backups
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/modelport-backup.timer
+        mode: '0644'
+        content: |
+          [Unit]
+          Description=Daily ModelPort backup
+          [Timer]
+          OnCalendar=*-*-* 05:00:00 UTC
+          Persistent=true
+          [Install]
+          WantedBy=timers.target
+
+    - name: Enable daily backup timer
+      ansible.builtin.systemd:
+        name: modelport-backup.timer
+        state: started
+        enabled: true
+        daemon_reload: true
+
   handlers:
     - name: Restart journal
       ansible.builtin.systemd:

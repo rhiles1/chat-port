@@ -25,7 +25,10 @@ services:
     restart: unless-stopped
     environment:
       MODELPORT_MODEL: demo
+      MODELPORT_TURNSTILE_SITEKEY: ${MODELPORT_TURNSTILE_SITEKEY:?Missing Turnstile site key}
       MODELPORT_PUBLIC_HOST: ${MODELPORT_PUBLIC_HOST:?Set the bare public DNS hostname}
+    volumes:
+      - /etc/modelport/turnstile:/run/secrets/turnstile:ro
 
   postgres:
     logging: *log

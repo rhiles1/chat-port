@@ -36,7 +36,7 @@ resource "aws_s3_bucket_versioning" "release" {
   versioning_configuration { status = "Enabled" }
 }
 resource "aws_s3_object" "host" {
-  for_each    = toset(["host.yml", "release.sh"])
+  for_each    = toset(["host.yml", "release.sh", "backup.sh"])
   bucket      = aws_s3_bucket.artifacts.id
   key         = "admin/${each.key}"
   source      = "../${each.key}"
@@ -67,7 +67,7 @@ resource "aws_iam_role_policy" "host" {
   name = "ModelPortRuntime"
   policy = jsonencode({ Version = "2012-10-17", Statement = [
     { Effect = "Allow", Action = ["ssm:UpdateInstanceInformation", "ssmmessages:CreateControlChannel", "ssmmessages:CreateDataChannel", "ssmmessages:OpenControlChannel", "ssmmessages:OpenDataChannel", "ecr:GetAuthorizationToken"], Resource = "*" },
-    { Effect = "Allow", Action = ["ssm:GetParameter"], Resource = "arn:aws:ssm:us-east-2:${local.account}:parameter/modelport/tunnel-token" },
+    { Effect = "Allow", Action = ["ssm:GetParameter"], Resource = [for key in ["tunnel-token", "turnstile-secret", "turnstile-sitekey"] : "arn:aws:ssm:us-east-2:${local.account}:parameter/modelport/${key}"] },
     { Effect = "Allow", Action = ["ecr:GetDownloadUrlForLayer", "ecr:BatchGetImage", "ecr:BatchCheckLayerAvailability"], Resource = local.repos },
     { Effect = "Allow", Action = ["s3:GetObject"], Resource = ["${local.data_bucket}/admin/*", "${local.data_bucket}/releases/*"] },
     { Effect = "Allow", Action = ["s3:PutObject"], Resource = "${local.data_bucket}/backups/*" }

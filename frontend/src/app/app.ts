@@ -14,6 +14,7 @@ import {
 import { bytes, context, download, Provider } from './conversation';
 import { Chat, HistoryStore, matches, titleFrom, Turn } from './history';
 import { bootstrap, ChatError, isHosted, ReplyRequest, Unavailable } from './stream';
+import { verifyGuest } from './turnstile';
 
 type Modal = 'rename' | 'delete' | 'clear' | 'keys';
 
@@ -35,6 +36,8 @@ type Modal = 'rename' | 'delete' | 'clear' | 'keys';
 })
 export class App {
   private readonly injector = inject(Injector);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly challenge = viewChild.required<ElementRef<HTMLElement>>('challenge');
   private readonly pane = viewChild<ElementRef<HTMLElement>>('pane');
   private readonly composer = viewChild.required<ElementRef<HTMLTextAreaElement>>('composer');
   private readonly search = viewChild<ElementRef<HTMLInputElement>>('search');
@@ -54,6 +57,7 @@ export class App {
   readonly sidebar = signal(!this.mobile());
   readonly drawer = computed(() => this.mobile() && this.sidebar());
   readonly request = signal<ReplyRequest | null>(null);
+  readonly verifying = signal(false);
   readonly provider = signal<Provider | null>(null);
   readonly checking = signal(false);
   readonly label = computed(() => {
@@ -86,7 +90,7 @@ export class App {
       this.sidebar.set(!this.mobile());
     };
     this.screen?.addEventListener('change', onChange);
-    inject(DestroyRef).onDestroy(() => {
+    this.destroyRef.onDestroy(() => {
       this.screen?.removeEventListener('change', onChange);
       window.clearTimeout(this.notification);
       this.request()?.abort.abort();
@@ -127,7 +131,7 @@ export class App {
   }
 
   private afterRender(fn: () => void): void {
-    afterNextRender(fn, { injector: this.injector });
+    if (!this.destroyRef.destroyed) afterNextRender(fn, { injector: this.injector });
   }
 
   toggleSidebar(): void {
@@ -205,7 +209,14 @@ export class App {
       const state = await active.run(messages, text => {
         reply += text;
         save('pending');
-      }, info);
+      }, info, async siteKey => {
+        this.verifying.set(true);
+        try {
+          return await verifyGuest(this.challenge().nativeElement, siteKey, active.signal);
+        } finally {
+          this.verifying.set(false);
+        }
+      });
       save(active.stopped ? 'stopped' : state);
     } catch (error) {
       if (active.stopped) save('stopped');
@@ -218,7 +229,9 @@ export class App {
       }
     } finally {
       this.request.set(null);
-      if (!this.mobile() && !this.dialog().nativeElement.open) this.composer().nativeElement.focus();
+      if (!this.destroyRef.destroyed && !this.mobile() && !this.dialog().nativeElement.open) {
+        this.composer().nativeElement.focus();
+      }
     }
   }
 

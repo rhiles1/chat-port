@@ -27,19 +27,21 @@ final class GuestSessions {
     private final StringRedisTemplate redis;
     private final ChatProvider provider;
     private final ChatOrigin origin;
+    private final Turnstile turnstile;
     private final SecureRandom random = new SecureRandom();
 
-    GuestSessions(StringRedisTemplate redis, ChatProvider provider, ChatOrigin origin) {
+    GuestSessions(StringRedisTemplate redis, ChatProvider provider, ChatOrigin origin, Turnstile turnstile) {
         this.redis = redis;
         this.provider = provider;
         this.origin = origin;
+        this.turnstile = turnstile;
     }
 
     record Bootstrap(String model, boolean available, boolean sessionActive, String csrfToken,
-                     ChatProvider.Limits limits) {}
+                     ChatProvider.Limits limits, String turnstileSiteKey) {}
 
     private Bootstrap describe(boolean active, String csrf) {
-        return new Bootstrap(provider.model(), provider.available(), active, csrf, provider.limits());
+        return new Bootstrap(provider.model(), provider.available(), active, csrf, provider.limits(), turnstile.siteKey());
     }
 
     Bootstrap bootstrap(HttpServletRequest request, HttpServletResponse response) {
@@ -55,6 +57,7 @@ final class GuestSessions {
     Bootstrap guest(HttpServletRequest request, HttpServletResponse response) {
         String csrf = requireMutation(request);
         if (lookup(request) == null) {
+            turnstile.requireGuestVerification(request);
             String value = token();
             redis.opsForValue().set(key(value), UUID.randomUUID().toString(), TTL);
             setCookie(response, GUEST, value);
