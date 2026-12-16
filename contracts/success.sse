@@ -1,0 +1,15 @@
+event: start
+data: {"requestId":"b1c32ec7-f769-49ab-9940-bc43f3a1b46c","model":"demo"}
+
+event: delta
+data: {"text":"Hello"}
+
+event: delta
+data: {"text":", "}
+
+event: delta
+data: {"text":"world!"}
+
+event: done
+data: {"reason":"stop"}
+

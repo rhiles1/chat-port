@@ -1,0 +1,6 @@
+event: start
+data: {"requestId":"b1c32ec7-f769-49ab-9940-bc43f3a1b46c","model":"demo"}
+
+event: error
+data: {"code":"stream_failed","detail":"The reply was interrupted."}
+

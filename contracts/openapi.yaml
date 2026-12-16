@@ -1,0 +1,124 @@
+openapi: 3.1.0
+info:
+  title: ModelPort local demo
+  version: 1.0.0
+  description: |
+    All POSTs require a matching HTTP Origin and X-CSRF-Token from bootstrap.
+    Send host-only HttpOnly SameSite=Strict cookies on path / including MP_CSRF
+    and, after guest creation, MP_SESSION. No Secure flag on local HTTP.
+    Only localhost and 127.0.0.1 matching Host (including port) are accepted.
+    No automatic retries. Obtain a fresh bootstrap and guest session for a new attempt.
+    Requests over 65536 bytes fail with 413. Problems contain no input text.
+servers:
+  - url: /
+paths:
+  /api/bootstrap:
+    get:
+      operationId: bootstrap
+      responses:
+        '200':
+          description: Establish CSRF and report any live guest
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Bootstrap' }
+        default: { $ref: '#/components/responses/Problem' }
+  /api/sessions/guest:
+    post:
+      operationId: createGuest
+      parameters:
+        - { $ref: '#/components/parameters/Csrf' }
+      responses:
+        '200':
+          description: Created or reused guest. Same CSRF token remains valid.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Bootstrap' }
+        default: { $ref: '#/components/responses/Problem' }
+  /api/chat/stream:
+    post:
+      operationId: stream
+      security: [{ guest: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/Csrf' }
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [model, messages]
+              properties:
+                model: { const: demo }
+                messages:
+                  description: Alternate user/assistant starting and ending with user. Nonblank content, max 16000 total UTF-16 units and 4000 per turn.
+                  type: array
+                  minItems: 1
+                  maxItems: 31
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [role, content]
+                    properties:
+                      role: { enum: [user, assistant] }
+                      content: { type: string, minLength: 1, maxLength: 4000 }
+      responses:
+        '200':
+          description: |
+            See success.sse and failure.sse. Start immediately, then three deltas
+            spaced by about 400 ms. Terminal done (reason stop or canceled)
+            or error (code and detail). Treat premature EOF as interrupted.
+          content:
+            text/event-stream:
+              schema: { type: string }
+        default: { $ref: '#/components/responses/Problem' }
+  /api/chat/{requestId}/cancel:
+    post:
+      operationId: cancel
+      security: [{ guest: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/Csrf' }
+        - name: requestId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '204': { description: Owner canceled or already terminal }
+        default: { $ref: '#/components/responses/Problem' }
+components:
+  securitySchemes:
+    guest: { type: apiKey, in: cookie, name: MP_SESSION }
+  parameters:
+    Csrf:
+      name: X-CSRF-Token
+      in: header
+      required: true
+      schema: { type: string }
+  schemas:
+    Bootstrap:
+      type: object
+      required: [model, available, sessionActive, csrfToken]
+      properties:
+        model: { const: demo }
+        available: { type: boolean }
+        sessionActive: { type: boolean }
+        csrfToken: { type: string }
+  responses:
+    Problem:
+      description: |
+        400 invalid_request, 401 session_expired, 403 forbidden (Origin/CSRF),
+        404 not_found (unknown or foreign ID), 409 duplicate_request,
+        413 payload_too_large, 415 unsupported_media_type, 503 unavailable.
+      content:
+        application/problem+json:
+          schema:
+            type: object
+            required: [status, code, detail]
+            properties:
+              status: { type: integer }
+              code: { type: string }
+              detail: { type: string }
