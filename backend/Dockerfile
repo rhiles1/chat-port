@@ -14,6 +14,7 @@ FROM build AS test
 CMD ["./mvnw", "-B", "-ntp", "-o", "test"]
 
 FROM eclipse-temurin:25-jre-alpine@sha256:69c2a26e9894016e274c880fa542956d005b3755f84db765145185e87405bd89 AS runtime
+RUN apk upgrade --no-cache
 WORKDIR /app
 COPY --from=build /build/target/api.jar .
 USER 10001:10001
