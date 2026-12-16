@@ -111,7 +111,9 @@
             } @else if (turn.state === 'pending') {
               <div class="loading" role="status" aria-label="Waiting for reply">
                 <i></i><i></i><i></i>
-                @if (provider()?.model === 'gemma3:12b') { Waiting for Gemma… }
+                @if (provider()?.model === 'gemma3:12b') {
+                  <span>Waiting for Gemma… The first reply can take about a minute.</span>
+                }
               </div>
             }
             @if (turn.state === 'stopped') {
