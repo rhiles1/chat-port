@@ -1,0 +1,5 @@
+# Only the immutable model cache is shared with the normal stack.
+volumes:
+  model-cache:
+    external: true
+    name: modelport_model-cache
