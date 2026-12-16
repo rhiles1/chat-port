@@ -1,5 +1,6 @@
 package dev.modelport;
 
+import jakarta.servlet.http.Cookie;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -16,13 +17,18 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 import tools.jackson.databind.json.JsonMapper;
 
 import static java.net.http.HttpRequest.BodyPublishers.noBody;
 import static java.net.http.HttpRequest.BodyPublishers.ofString;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.*;
 
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = "modelport.model=demo")
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+        properties = {"modelport.model=demo", "modelport.public.host="})
 class ChatApiTest {
     private static final JsonMapper JSON = new JsonMapper();
     private static final String USER = """
@@ -70,6 +76,7 @@ class ChatApiTest {
         assertThat(body.get("sessionActive").asBoolean()).isFalse();
         assertThat(body.get("available").asBoolean()).isTrue();
         assertThat(body.get("model").asString()).isEqualTo("demo");
+        assertThat(body.path("turnstileSiteKey").isNull() || !body.has("turnstileSiteKey")).isTrue();
         assertThat(JSON.treeToValue(body.get("limits"), ChatProvider.Limits.class))
                 .isEqualTo(new ChatProvider.Limits(31, 4000, 16000, 0, 0, 65536));
         String csrf = body.get("csrfToken").asString();
@@ -83,7 +90,7 @@ class ChatApiTest {
     private String cookie(HttpResponse<?> response, String name) {
         String cookie = response.headers().allValues("Set-Cookie").stream()
                 .filter(c -> c.startsWith(name + "=")).findFirst().orElseThrow();
-        assertThat(cookie).contains("HttpOnly", "SameSite=Strict", "Path=/").doesNotContain("Domain=");
+        assertThat(cookie).contains("HttpOnly", "SameSite=Strict", "Path=/").doesNotContain("Domain=", "Secure");
         return cookie.substring(name.length() + 1, cookie.indexOf(';'));
     }
 
@@ -112,6 +119,34 @@ class ChatApiTest {
     private String state(UUID id) {
         return db.sql("SELECT state FROM chat_requests WHERE request_id = ?")
                 .param(id).query(String.class).single();
+    }
+
+    @Test
+    void hostedCookiesAreSecureHostOnlyAndUseStrictSameSite() {
+        var origin = new ChatOrigin("chat.example.test");
+        var challenge = mock(Turnstile.class);
+        when(challenge.siteKey()).thenReturn("public-site");
+        var sessions = new GuestSessions(redis, new ModelPort().chatProvider("demo", origin), origin, challenge);
+        var request = new MockHttpServletRequest();
+        request.addHeader("Host", "chat.example.test");
+        var response = new MockHttpServletResponse();
+        var info = sessions.bootstrap(request, response);
+        assertThat(info.turnstileSiteKey()).isEqualTo("public-site");
+        String csrf = info.csrfToken();
+        request.setCookies(new Cookie("MP_CSRF", csrf));
+        request.addHeader("Origin", "https://chat.example.test");
+        assertThatThrownBy(() -> sessions.guest(request, response)).isInstanceOf(ApiError.class);
+        verify(challenge, never()).requireGuestVerification(request);
+        request.addHeader("X-CSRF-Token", csrf);
+        request.addHeader("X-Turnstile-Token", "sample-token");
+        assertThat(sessions.guest(request, response).sessionActive()).isTrue();
+        assertThat(response.getHeaders("Set-Cookie")).hasSize(2).allSatisfy(header ->
+                assertThat(header).contains("Secure", "HttpOnly", "SameSite=Strict", "Path=/")
+                        .doesNotContain("Domain="));
+        request.setCookies(new Cookie("MP_CSRF", csrf), response.getCookie("MP_SESSION"));
+        request.removeHeader("X-Turnstile-Token");
+        assertThat(sessions.guest(request, new MockHttpServletResponse()).sessionActive()).isTrue();
+        verify(challenge, times(1)).requireGuestVerification(request);
     }
 
     @Test

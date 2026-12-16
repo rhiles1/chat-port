@@ -1,0 +1,217 @@
+---
+- name: Prepare the ModelPort demo host
+  hosts: localhost
+  connection: local
+  become: true
+  tasks:
+    - name: Check the target before installing Linux amd64 binaries
+      ansible.builtin.assert:
+        that:
+          - ansible_facts['distribution'] == 'Amazon'
+          - ansible_facts['distribution_major_version'] == '2023'
+          - ansible_facts['architecture'] == 'x86_64'
+
+    - name: Install Docker from the Amazon Linux repositories
+      ansible.builtin.dnf:
+        name: docker
+        state: present
+        lock_timeout: 180
+
+    - name: Enable Docker and start it now
+      ansible.builtin.systemd:
+        name: docker.service
+        state: started
+        enabled: true
+
+    - name: Create the system Docker CLI plugin directory
+      ansible.builtin.file:
+        path: /usr/local/lib/docker/cli-plugins
+        state: directory
+        mode: '0755'
+
+    - name: Install the pinned Compose CLI plugin
+      ansible.builtin.get_url:
+        url: https://github.com/docker/compose/releases/download/v5.8.1/docker-compose-linux-x86_64
+        dest: /usr/local/lib/docker/cli-plugins/docker-compose
+        checksum: sha256:cf2713394ca63900da5d00e0be12045634cea93a504e1ab2f2ae24eed7f2d359
+        mode: '0755'
+        timeout: 60
+
+    - name: Verify the Compose plugin is discoverable
+      ansible.builtin.command: docker compose version
+      changed_when: false
+
+    # The hosted Compose overlay rotates each container's local logs. Bound
+    # the journal on this dedicated host as well, without an extra log agent.
+    - name: Create the journal configuration directory
+      ansible.builtin.file:
+        path: /etc/systemd/journald.conf.d
+        state: directory
+        mode: '0755'
+
+    - name: Limit journal disk and RAM use
+      ansible.builtin.copy:
+        dest: /etc/systemd/journald.conf.d/modelport.conf
+        mode: '0644'
+        content: |
+          [Journal]
+          SystemMaxUse=64M
+          RuntimeMaxUse=32M
+          MaxRetentionSec=7day
+      notify: Restart journal
+
+    - name: Install the pinned Cloudflare tunnel client
+      ansible.builtin.get_url:
+        url: https://github.com/cloudflare/cloudflared/releases/download/2026.12.0/cloudflared-linux-amd64
+        dest: /usr/local/bin/cloudflared
+        checksum: sha256:55a73f40dfac9bee4a3bde83d8e8ff9364ba35816c4921adca949dc4fb9ba3ef
+        mode: '0755'
+        timeout: 60
+      register: connector
+
+    - name: Create a dedicated tunnel group
+      ansible.builtin.group:
+        name: cloudflared
+        system: true
+
+    - name: Create an unprivileged tunnel user
+      ansible.builtin.user:
+        name: cloudflared
+        group: cloudflared
+        system: true
+        create_home: false
+        shell: /sbin/nologin
+
+    - name: Restrict the tunnel configuration directory
+      ansible.builtin.file:
+        path: /etc/cloudflared
+        state: directory
+        owner: root
+        group: cloudflared
+        mode: '0750'
+
+    - name: Read the tunnel token using the instance role
+      ansible.builtin.command: >-
+        aws ssm get-parameter --name /modelport/tunnel-token --region us-east-2
+        --with-decryption --query Parameter.Value --output text --no-cli-pager
+      no_log: true
+      register: parameter
+      changed_when: false
+      retries: 6
+      delay: 5
+      until: parameter.rc == 0 and parameter.stdout | trim not in ['', 'None']
+
+    - name: Store the token outside the deployment and process arguments
+      ansible.builtin.copy:
+        content: "{{ parameter.stdout | trim }}"
+        dest: /etc/cloudflared/token
+        owner: cloudflared
+        group: cloudflared
+        mode: '0600'
+      no_log: true
+      diff: false
+      register: token_file
+
+    # Use just this systemd unit. Do not install a vendor service or a second
+    # tunnel container alongside it.
+    - name: Configure the Cloudflare connector service
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/cloudflared.service
+        mode: '0644'
+        content: |
+          [Unit]
+          Description=ModelPort tunnel to Cloudflare
+          Wants=network-online.target
+          After=network-online.target docker.service
+
+          [Service]
+          User=cloudflared
+          Group=cloudflared
+          ExecStart=/usr/local/bin/cloudflared tunnel --no-autoupdate --loglevel warn run --token-file /etc/cloudflared/token
+          Restart=always
+          RestartSec=5s
+          NoNewPrivileges=true
+          PrivateTmp=true
+          ProtectHome=true
+          ProtectSystem=strict
+
+          [Install]
+          WantedBy=multi-user.target
+      register: connector_unit
+
+    - name: Start the tunnel and reload it when configuration changes
+      ansible.builtin.systemd:
+        name: cloudflared.service
+        enabled: true
+        daemon_reload: true
+        state: "{{ 'restarted' if connector.changed or token_file.changed or connector_unit.changed else 'started' }}"
+
+    - name: Create host-only configuration directory
+      ansible.builtin.file:
+        path: /etc/modelport
+        state: directory
+        mode: '0700'
+
+    - name: Read Turnstile verification key
+      ansible.builtin.command: aws ssm get-parameter --region us-east-2 --name /modelport/turnstile-secret --with-decryption --query Parameter.Value --output text
+      register: verification
+      no_log: true
+      changed_when: false
+      failed_when: verification.rc != 0 or (verification.stdout | trim | length) < 10
+
+    - name: Mountable secret for API UID only
+      ansible.builtin.copy:
+        dest: /etc/modelport/turnstile
+        content: "{{ verification.stdout | trim }}"
+        owner: '10001'
+        mode: '0400'
+      no_log: true
+      diff: false
+
+    - name: Locate the private artifact bucket in this project
+      ansible.builtin.command: aws sts get-caller-identity --region us-east-2 --query Account --output text
+      register: aws_project
+      changed_when: false
+      failed_when: aws_project.rc != 0 or not (aws_project.stdout is match('^[0-9]{12}$'))
+
+    - name: Install daily encrypted backup service
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/modelport-backup.service
+        mode: '0644'
+        content: |
+          [Unit]
+          Description=Back up ModelPort PostgreSQL metadata
+          After=docker.service network-online.target
+          ConditionPathExists=/opt/modelport/current
+          [Service]
+          Type=oneshot
+          WorkingDirectory=/opt/modelport
+          Environment=AWS_DEFAULT_REGION=us-east-2
+          ExecStartPre=/usr/bin/aws s3 cp s3://modelport-private-{{ aws_project.stdout }}-us-east-2/admin/backup.sh backup.sh --only-show-errors
+          ExecStart=/bin/bash backup.sh modelport-private-{{ aws_project.stdout }}-us-east-2
+
+    - name: Schedule daily backups
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/modelport-backup.timer
+        mode: '0644'
+        content: |
+          [Unit]
+          Description=Daily ModelPort backup
+          [Timer]
+          OnCalendar=*-*-* 05:00:00 UTC
+          Persistent=true
+          [Install]
+          WantedBy=timers.target
+
+    - name: Enable daily backup timer
+      ansible.builtin.systemd:
+        name: modelport-backup.timer
+        state: started
+        enabled: true
+        daemon_reload: true
+
+  handlers:
+    - name: Restart journal
+      ansible.builtin.systemd:
+        name: systemd-journald.service
+        state: restarted

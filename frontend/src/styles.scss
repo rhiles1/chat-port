@@ -312,6 +312,9 @@ header {
 .device { display: none; }
 .notice { font-size: 13px; margin-bottom: 9px; text-align: center; color: var(--accent-text); }
 .recheck { text-decoration: underline; padding: 0 6px; }
+.challenge { display: flex; justify-content: center; }
+.challenge:not(:empty) { margin-bottom: 10px; }
+.started .dock.verifying { max-height: calc(100dvh - 70px); flex-shrink: 0; }
 .started {
   .dock { padding: 8px 0 20px; max-height: 55dvh; overflow: auto; }
   .hint { margin-top: 12px; }

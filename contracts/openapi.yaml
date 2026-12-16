@@ -29,6 +29,10 @@ paths:
       operationId: createGuest
       parameters:
         - { $ref: '#/components/parameters/Csrf' }
+        - name: X-Turnstile-Token
+          in: header
+          description: Required to start a hosted guest session when bootstrap supplies turnstileSiteKey.
+          schema: { type: string, maxLength: 2048 }
       responses:
         '200':
           description: Created or reused guest. Same CSRF token remains valid.
@@ -127,11 +131,12 @@ components:
         limits: { $ref: '#/components/schemas/Limits' }
         available: { type: boolean }
         sessionActive: { type: boolean }
+        turnstileSiteKey: { type: [string, 'null'] }
         csrfToken: { type: string }
   responses:
     Problem:
       description: |
-        400 invalid_request, 401 session_expired, 403 forbidden (Origin/CSRF),
+          400 invalid_request, 401 session_expired, 403 forbidden (Origin/CSRF) or verification_failed (hosted guest),
         404 not_found (unknown or foreign ID), 409 duplicate_request,
         413 payload_too_large, 415 unsupported_media_type, 503 unavailable.
       content:

@@ -22,27 +22,30 @@ final class GuestSessions {
     private static final String GUEST = "MP_SESSION";
     private static final String CSRF = "MP_CSRF";
     private static final Duration TTL = Duration.ofMinutes(30);
-    private static final Pattern LOCAL = Pattern.compile("(localhost|127[.]0[.]0[.]1)(:[0-9]{1,5})?");
     private static final Pattern TOKEN = Pattern.compile("[A-Za-z0-9_-]{43}");
 
     private final StringRedisTemplate redis;
     private final ChatProvider provider;
+    private final ChatOrigin origin;
+    private final Turnstile turnstile;
     private final SecureRandom random = new SecureRandom();
 
-    GuestSessions(StringRedisTemplate redis, ChatProvider provider) {
+    GuestSessions(StringRedisTemplate redis, ChatProvider provider, ChatOrigin origin, Turnstile turnstile) {
         this.redis = redis;
         this.provider = provider;
+        this.origin = origin;
+        this.turnstile = turnstile;
     }
 
     record Bootstrap(String model, boolean available, boolean sessionActive, String csrfToken,
-                     ChatProvider.Limits limits) {}
+                     ChatProvider.Limits limits, String turnstileSiteKey) {}
 
     private Bootstrap describe(boolean active, String csrf) {
-        return new Bootstrap(provider.model(), provider.available(), active, csrf, provider.limits());
+        return new Bootstrap(provider.model(), provider.available(), active, csrf, provider.limits(), turnstile.siteKey());
     }
 
     Bootstrap bootstrap(HttpServletRequest request, HttpServletResponse response) {
-        requireHost(request);
+        origin.check(request, false);
         String csrf = cookie(request, CSRF);
         if (csrf == null) {
             csrf = token();
@@ -54,6 +57,7 @@ final class GuestSessions {
     Bootstrap guest(HttpServletRequest request, HttpServletResponse response) {
         String csrf = requireMutation(request);
         if (lookup(request) == null) {
+            turnstile.requireGuestVerification(request);
             String value = token();
             redis.opsForValue().set(key(value), UUID.randomUUID().toString(), TTL);
             setCookie(response, GUEST, value);
@@ -77,20 +81,11 @@ final class GuestSessions {
         return ref == null ? null : UUID.fromString(ref);
     }
 
-    private static String requireHost(HttpServletRequest request) {
-        String host = request.getHeader(HttpHeaders.HOST);
-        if (host == null || !LOCAL.matcher(host).matches()) {
-            throw new ApiError(403, "forbidden", "Use the local chat address.");
-        }
-        return host;
-    }
-
-    private static String requireMutation(HttpServletRequest request) {
+    private String requireMutation(HttpServletRequest request) {
+        origin.check(request, true);
         String csrf = cookie(request, CSRF);
-        String origin = "http://" + requireHost(request);
-        if (!origin.equals(request.getHeader(HttpHeaders.ORIGIN))
-                || csrf == null || !csrf.equals(request.getHeader("X-CSRF-Token"))) {
-            throw new ApiError(403, "forbidden", "Refresh the local chat before continuing.");
+        if (csrf == null || !csrf.equals(request.getHeader("X-CSRF-Token"))) {
+            throw new ApiError(403, "forbidden", "Refresh the chat before continuing.");
         }
         return csrf;
     }
@@ -106,8 +101,8 @@ final class GuestSessions {
         return value;
     }
 
-    private static void setCookie(HttpServletResponse response, String name, String value) {
-        var builder = ResponseCookie.from(name, value).httpOnly(true).secure(false)
+    private void setCookie(HttpServletResponse response, String name, String value) {
+        var builder = ResponseCookie.from(name, value).httpOnly(true).secure(origin.hosted())
                 .path("/").sameSite("Strict");
         if (GUEST.equals(name)) builder.maxAge(TTL);
         response.addHeader(HttpHeaders.SET_COOKIE, builder.build().toString());

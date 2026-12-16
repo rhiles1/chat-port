@@ -1,0 +1,39 @@
+# Deploy with compose.yaml and this overlay only. The tunnel runs on the host.
+x-log: &log
+  driver: local
+  options:
+    max-size: "5m"
+    max-file: "3"
+
+services:
+  web:
+    logging: *log
+    image: ${WEB_IMAGE:?Set WEB_IMAGE to the web release image}
+    build: !reset null
+    restart: unless-stopped
+    ports: !override
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - ./ops/hosted-nginx.conf:/etc/nginx/nginx.conf:ro
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:8080/healthz"]
+
+  api:
+    logging: *log
+    image: ${API_IMAGE:?Set API_IMAGE to the API release image}
+    build: !reset null
+    restart: unless-stopped
+    environment:
+      MODELPORT_MODEL: demo
+      MODELPORT_TURNSTILE_SITEKEY: ${MODELPORT_TURNSTILE_SITEKEY:?Missing Turnstile site key}
+      MODELPORT_PUBLIC_HOST: ${MODELPORT_PUBLIC_HOST:?Set the bare public DNS hostname}
+    volumes:
+      - /etc/modelport/turnstile:/run/secrets/turnstile:ro
+
+  postgres:
+    logging: *log
+    restart: unless-stopped
+
+  redis:
+    logging: *log
+    restart: unless-stopped

@@ -1,0 +1,44 @@
+name: ModelPort
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Test Java, Angular, Compose, HTTP and Chromium
+        shell: pwsh
+        run: ./verify.ps1
+  deploy:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      id-token: write
+    concurrency:
+      group: modelport-production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: aws-actions/configure-aws-credentials@61815dcd50bd041e203e49132bacad1fd04d2708
+        with:
+          aws-region: us-east-2
+          role-to-assume: ${{ vars.MODELPORT_ROLE }}
+          role-session-name: modelport-${{ github.run_id }}
+      - name: Publish immutable images and deploy through Systems Manager
+        env:
+          INSTANCE: ${{ vars.MODELPORT_INSTANCE }}
+          BUCKET: ${{ vars.MODELPORT_BUCKET }}
+        run: bash deploy/publish.sh

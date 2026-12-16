@@ -16,5 +16,10 @@
 **/test-results/
 **/data/
 .local/
+.cloudflare/
+**/.terraform/
+*.tfstate*
+*.tfplan
+*.tfvars
 .DS_Store
 Thumbs.db
