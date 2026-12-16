@@ -1,7 +1,40 @@
 # Local demo handoff
 
-## G0 · Foundation
+Verified on Windows with Docker Desktop, 2026-12-16. See the [README](../README.md) for commands and the [goal ledger](../goals.json) for revisions. Timing measurements below are from real HTTP traffic and rendered text.
 
-Fresh checkout under C:\Users\user\repos\modelport. Git init on main, no prior remote or matching GitHub repo (gh api returned 404). gh api user confirmed rhiles1. Using existing configured Git identity. Docker Desktop started using docker desktop start --detach. docker info confirmed Linux x86_64 engine 28.0.4, Compose v2.34.0, 311 GiB host space free, no ModelPort networks or volumes. Get-NetTCPConnection and docker ps showed 8080 and 18080 available. Leave existing services alone.
+## G0
 
-Run docker build -t modelport-contracts contracts to check the example events. The three path owners in AGENTS.md share feature/local-demo after the baseline. Integration uses a separate Compose project on 18080 before final verification on 8080.
+The checkout is isolated at `C:\Users\user\repos\modelport`. Git and GitHub checks found no prior project, remote or matching repository. `gh api user --jq .login` returned rhiles1. Retained the configured Git author. Started Docker Desktop with `docker desktop start --detach`. Linux x86_64 engine 28.0.4, Compose v2.34.0 and 311 GiB free. Ports 8080 and 18080 were clear.
+
+Both fixtures passed `docker build -t modelport-contracts contracts` at 21134d4. Swagger Parser validated OpenAPI 3.1 and four routes. Created rhiles1/modelport with `gh repo create rhiles1/modelport --private --source=. --remote=origin`, verified private ownership and HTTPS origin, then pushed main. The Java, Angular and infrastructure workers used disjoint paths on feature/local-demo. Master reviewed and committed changes in [private PR #1](https://github.com/rhiles1/modelport/pull/1).
+
+## G1
+
+The Docker Maven suite ran eight tests with real PostgreSQL and Redis. It covered playback, stop, transport disconnect, guest expiry, ownership, malformed input, duplicate IDs, metadata and stale recovery. Review fixed a double release on concurrent cancellation of a failed registration, an attempted JSON error after SSE headers, and blank Unicode input. Repeated disconnect checks produced a canceled row without the earlier Spring conversion warning.
+
+## G2
+
+The Docker production build and 18 Angular tests passed. Tests cover split UTF-8, combined frames, interrupted streams, local history, exports, context limits, UI and error recovery. Cross-review led to lone-CR parsing, asynchronous IndexedDB readiness and focus fixes. Desktop light/dark views, mobile drawer and narrow layouts were inspected. With storage denied, the UI showed a warning and still accepted messages.
+
+## G3
+
+`docker compose config -q` and the test overlay validated. `docker compose up -d --build --wait` started all four services. `docker compose ps` and `docker inspect` showed one host binding, 127.0.0.1:8080 to web:8080. The API reported UP at its internal /actuator/health, pg_isready accepted connections and redis-cli returned PONG. Redis is ephemeral, without a password, on the internal storage network only. The PostgreSQL password is generated in the paired volume.
+
+## G4
+
+`.\verify.ps1` runs against disposable projects. Direct stream 79e259bd-b5b9-4831-ac1a-b4c0794d2b41 started at 18 ms, delivered deltas at 414, 815 and 1215 ms and finished at 1221 ms. A second stream canceled at 422 ms after just one delta. Origin, CSRF, payload, duplicate and cross-guest rejection checks passed.
+
+Four Chromium scenarios covered two messages, incremental display, copy, Stop and subsequent send, reload and retry, mobile navigation, search, rename, JSON and Markdown downloads, deletion and clearing history. A DOM observer recorded the first two full replies through Nginx.
+
+| Request UUID | First delta (epoch ms) | Second | Third |
+| --- | ---: | ---: | ---: |
+| 00fadc22-4dcf-4315-ab78-d4be18f6d5f8 | 1797426686557 | 1797426686956 | 1797426687357 |
+| 7f6253d0-5e36-4d71-96fd-ca30060c60b1 | 1797426688332 | 1797426688733 | 1797426689133 |
+
+The initial recovery check could match an earlier reply. It now waits for the exact turn and checks the outage response. Redis restart produced a new guest reference. API downtime produced HTTP 503, no silent replay and successful recovery on the next manual send. The guest reference survived the API restart. PostgreSQL contained exactly the 14 observed IDs and terminal states across a normal down/up. Redis session values and expiries passed inspection. The privacy checks found no test text or cookies in server metadata or logs.
+
+## G5
+
+Cross-review findings are addressed above. Windows Chrome 158 at [localhost:8080](http://localhost:8080) showed the first chunk at 437 and 415 ms, finishing at 1253 and 1232 ms from each request. Reload and reopening preserved both replies. PostgreSQL recorded both request IDs as completed by demo (1cec12d2-bd22-44ea-839d-952451e0573f and eb1ecfcf-9110-465b-a9ac-bbcbd5d6f311). No external browser requests or page errors were observed. Repeated the README stop and start commands and confirmed both records persisted.
+
+The ledger refers to the tested source and verification runner at fbc1613. The handoff commit changes documentation and ledger only. Verify the final integration SHA and private status with `git rev-parse HEAD`, `git status -sb` and `gh repo view rhiles1/modelport --json visibility,defaultBranchRef`.
