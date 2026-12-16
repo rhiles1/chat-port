@@ -89,6 +89,10 @@ try {
     Invoke-DockerCheck compose -p $run @overlay config -q
     if (-not $IntegrationOnly) {
         Invoke-DockerCheck build -t modelport-contracts contracts
+        Invoke-DockerCheck run --rm --network none --read-only `
+            -v "${PSScriptRoot}/deploy/send_code.py:/deploy/send_code.py:ro" `
+            -v "${PSScriptRoot}/verification/test_mail_sender.py:/verification/test_mail_sender.py:ro" `
+            python:3.12-slim python -IB /verification/test_mail_sender.py
         try {
             Invoke-DockerCheck compose -p $unit -f compose.yaml up -d --wait postgres redis
             foreach ($suite in 'backend-test','frontend-test') {

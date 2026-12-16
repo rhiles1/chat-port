@@ -190,22 +190,6 @@
         group: root
         mode: '0644'
 
-    - name: Read the approved SES recipient
-      ansible.builtin.command: aws ssm get-parameter --region us-east-2 --name /modelport/accounts --with-decryption --query Parameter.Value --output text
-      register: login_config
-      no_log: true
-      changed_when: false
-      failed_when: login_config.rc != 0 or not (login_config.stdout | trim is match('^MODELPORT_MAIL_RECIPIENT=[a-z0-9._+-]+@[a-z0-9.-]+[.][a-z]+$'))
-
-    - name: Configure the sender and API with the same approved address
-      ansible.builtin.copy:
-        dest: /etc/modelport/accounts.env
-        content: "{{ login_config.stdout | trim }}\n"
-        mode: '0600'
-        owner: root
-      no_log: true
-      diff: false
-
     - name: Read the encrypted Google web client without passing it to Docker or the mailer
       ansible.builtin.command: aws ssm get-parameter --region us-east-2 --name /modelport/google --with-decryption --query Parameter.Value --output text
       register: google_config
@@ -251,7 +235,6 @@
           StandardInput=socket
           StandardOutput=inherit
           StandardError=null
-          EnvironmentFile=/etc/modelport/accounts.env
           ExecStart=/usr/bin/python3 -I /usr/local/lib/modelport-mail.py
           RuntimeMaxSec=15
           NoNewPrivileges=true
