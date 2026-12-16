@@ -1,14 +1,16 @@
 # ModelPort
 
-ModelPort streams replies from **Gemma 3 12B · Local** through Spring Boot and Nginx into an Angular workspace. The optional GPU profile runs Ollama on a private Docker network with cloud features disabled. The base configuration runs the deterministic Java demo. No hosted inference, account or API key is required.
+ModelPort streams replies from **Gemma 3 12B** through Spring Boot and Nginx into an Angular workspace. The optional GPU profile runs Ollama on a private Docker network with cloud features disabled. The base configuration runs the deterministic Java demo. No hosted inference, account or API key is required.
 
 Open [Inside ModelPort](http://localhost:8080/info) or select **Tech stack** in chat. Select a layer to trace a message from Angular to Ollama. **Print** includes all four layers and a measured GPU run on one sheet. The status comes from the active provider. The benchmark describes a previous run on the hardware shown.
 
-The [public AWS demo](https://chat.robhiles.com/) runs the Java provider and streams **Hello, world!** Start as a guest or use **Sign in to sync chats**. Cloudflare Tunnel connects the site to AWS. Turnstile checks new guest sessions and email code requests. See the [privacy notice](https://chat.robhiles.com/privacy) and [deployment and recovery guide](docs/hosting.md).
+The [public AWS demo](https://chat.robhiles.com/) runs the Java provider and streams **Hello, world!** Start as a guest or choose **Sign in**. Cloudflare Tunnel connects the site to AWS. Turnstile checks new guest sessions and email code requests. See the [privacy notice](https://chat.robhiles.com/privacy) and [deployment and recovery guide](docs/hosting.md).
 
 ## Sign-in and synced chats
 
-Choose **Sign in with Google** in the hosted demo. The app requests an account identifier and email through OpenID Connect. Invited email recipients can also request a six-digit ModelPort code and enter it in the same browser within ten minutes. Signing in creates your account on first use. Your profile name, theme, and signed-in conversations follow that account across browsers. **Sign out of ModelPort** closes the app session and leaves your Google session alone.
+Anyone can choose **Sign in with Google** or enter an email address and choose **Send code**. Enter the six-digit code in the same browser within ten minutes. Google sign-in requests an account identifier and email through OpenID Connect. Both options open the same account for an exact Gmail address. For other domains, keep using the same method to reopen your history.
+
+Signing in creates your account on first use. Your profile name, theme, and signed-in conversations follow that account across browsers. **Sign out** closes the app session and leaves your Google session alone.
 
 Guest history stays in the current browser. Choose **Account settings → Copy guest chats** to copy conversations from that browser on this site into your account. Originals remain on the device. Chats on localhost and chat.robhiles.com belong to separate sites. Sign-in never silently uploads guest history.
 
@@ -50,7 +52,7 @@ docker compose up -d --build --wait
 docker compose ps
 ```
 
-Look for **Gemma 3 12B · Local** in the composer. A cold start can take about a minute. Ollama keeps the model in GPU memory for 15 minutes after use. Check GPU allocation during generation with `docker compose exec ollama ollama ps`. If the model is unavailable, start the runtime and choose **Check again**. The app never falls back to a different model.
+Look for **Gemma 3 12B** in the composer. A cold start can take about a minute. Ollama keeps the model in GPU memory for 15 minutes after use. Check GPU allocation during generation with `docker compose exec ollama ollama ps`. If the model is unavailable, start the runtime and choose **Check again**. The app never falls back to a different model.
 
 Open [localhost:8080](http://localhost:8080). Type a message and press Enter. Shift+Enter inserts a new line. Stop or Esc interrupts a reply. Retry sends a fresh request. Ctrl+K searches local conversations and Ctrl+/ shows the shortcuts. Use the menu beside the chat title to rename, export Markdown or JSON, or delete a conversation.
 
@@ -64,7 +66,7 @@ docker compose down
 
 ### Switch to the demo
 
-Stop the local stack with `docker compose down`, then run `docker compose -f compose.yaml up -d --build --wait` for **Demo · Fixed response**. This selects only the four base services. Use `docker compose -f compose.yaml down` and then the regular start command above to restore Gemma. Do not use `down -v` on your normal project. It deletes the stored data, credentials and imported weights.
+Stop the local stack with `docker compose down`, then run `docker compose -f compose.yaml up -d --build --wait` for the Java demo. Check its status under **Tech stack**. This selects only the four base services. Use `docker compose -f compose.yaml down` and then the regular start command above to restore Gemma. Do not use `down -v` on your normal project. It deletes the stored data, credentials and imported weights.
 
 ## What stays local
 
