@@ -100,7 +100,7 @@ try {
         if (Invoke-DockerCheck port (Invoke-Stack ps -q $service)) { throw "Published $service port" }
     }
     $page = Invoke-WebRequest -UseBasicParsing -Uri "http://localhost:$Port/"
-    if ($page.StatusCode -ne 200 -or $page.Content -notmatch 'mp-root') { throw 'SPA unavailable on host' }
+    if ($page.StatusCode -ne 200 -or $page.Content -notmatch 'mp-shell') { throw 'SPA unavailable on host' }
     $output = (Resolve-Path $results).Path
     Invoke-DockerCheck run --rm --network "container:$web" -v "${PSScriptRoot}/verification:/verification:ro" -v "${PSScriptRoot}/contracts:/contracts:ro" -v "${output}:/results" node:24.19.0-alpine node /verification/http.mjs
     Test-Requests http

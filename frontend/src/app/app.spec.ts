@@ -1,5 +1,6 @@
 import 'fake-indexeddb/auto';
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './app';
 import { HistoryStore } from './history';
@@ -13,7 +14,7 @@ const bootstrapResponse = (provider = demo) => Response.json({
 describe('chat workspace', () => {
   beforeEach(async () => {
     vi.stubGlobal('fetch', vi.fn(async () => bootstrapResponse()));
-    TestBed.configureTestingModule({ imports: [App] });
+    TestBed.configureTestingModule({ imports: [App], providers: [provideRouter([])] });
     await TestBed.inject(HistoryStore).remove();
   });
   afterEach(() => {
