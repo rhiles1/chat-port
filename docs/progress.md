@@ -1,4 +1,4 @@
-# Local demo handoff
+# ModelPort handoff
 
 Verified on Windows with Docker Desktop, 2026-12-16. See the [README](../README.md) for commands and the [goal ledger](../goals.json) for revisions. Timing measurements below are from real HTTP traffic and rendered text.
 
@@ -68,3 +68,15 @@ Windows Chrome at http://localhost:8080 on the normal stack recorded 60.17 secon
 The engineering overview at /info uses the active provider's bootstrap status and labels the L4 timings as historical measurements. Windows Chrome on the normal stack showed Gemma 3 12B ready. Desktop and mobile checks covered light and dark themes, layer selection, chat navigation and an unsent draft preserved in its original tab. Chrome produced one Letter page with all four layer descriptions. Only the web service needed rebuilding with `docker compose up -d --build --no-deps --wait web`.
 
 At a1c4c61, .\verify.ps1 passed 14 Java tests, 21 Angular tests and five Chromium scenarios on the isolated demo stack. The new scenario loads /info through the chat link, reloads the route directly, selects every layer, checks print visibility and 320 px layout, then returns to chat without a POST.
+
+## H1
+
+[PR 4](https://github.com/rhiles1/modelport/pull/4) merged at 741873d after [Linux verification](https://github.com/rhiles1/modelport/actions/runs/49837304904). PowerShell verification passed 20 Java tests, 33 Angular tests and five Chromium scenarios locally. Earlier failures exposed test storage shared across cases, a cancellation race and shell expansion in Redis inspection. The final run exercises all three fixes.
+
+The hosted overlay served /info and demo bootstrap locally, set Secure cookies and rejected both an unexpected host and missing or invalid Turnstile verification. A network-isolated test ran the release script with stub AWS and Docker commands and a local HTTP fixture. Failure on the second activation reactivated the first revision and preserved the current symlink. This was a simulation. Terraform reported no drift. Anonymous HTTPS requests to chat, /info and bootstrap redirected to Cloudflare Access. The Vercel résumé returned 200 after the apex redirect.
+
+The [main release run](https://github.com/rhiles1/modelport/actions/runs/49838488041) records deployment status independently. See [operations](hosting.md) for rollback, backup checks and limitations.
+
+## K1
+
+At d5165d5, `./deploy/kind-check.ps1` passed with kind 0.33.0, Helm 4.3.3 and kubectl 1.37.0. The four containers were ready with zero restarts. The loopback stream produced five events at 44, 428, 828, 1230 and 1247 ms. PostgreSQL recorded completion and Redis held one guest. The runner removed its cluster and kubeconfig. Docker Desktop required a kubelet setting for cgroup v1 and a single-platform image archive. Both are scoped to the disposable test.
