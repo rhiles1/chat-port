@@ -86,3 +86,9 @@ ECR flagged Alpine packages in the first release. At 32f97b5 the patched API and
 ## K1
 
 At d5165d5, `./deploy/kind-check.ps1` passed with kind 0.33.0, Helm 4.3.3 and kubectl 1.37.0. The four containers were ready with zero restarts. The loopback stream produced five events at 44, 428, 828, 1230 and 1247 ms. PostgreSQL recorded completion and Redis held one guest. The runner removed its cluster and kubeconfig. Docker Desktop required a kubelet setting for cgroup v1 and a single-platform image archive. Both are scoped to the disposable test.
+
+## A1
+
+At 1ac718f, isolated runs passed 33 Java tests, 46 Angular tests and six Chromium scenarios. The account scenario delivers codes to Mailpit, signs in two independent users and reopens a saved profile and conversations in a fresh browser context. Guest import requires a separate action and preserves the original browser copy. The HTTP tests cover cross-account requests, simultaneous edits, stale deletion, CSRF, body limits, large conversations and invalid turns. A nested Nginx location initially failed configuration validation. Both profiles now use a nested regex and allow the larger body only on the save route.
+
+The AWS sender and recipient identities were verified in us-east-2. IAM Access Analyzer returned zero findings on the runtime policy. The first mail socket setup required an existing host identity, so Ansible now creates a dedicated group matching the API container GID. The mail socket, tunnel and backup timer were active after reapplying. The deployment keeps Cloudflare Access restricted to the approved address. See [operations](hosting.md) for SES sandbox restrictions, sign-out behavior and backup scope.

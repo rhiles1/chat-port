@@ -174,5 +174,15 @@
     "evidence": "docs/progress.md#k1",
     "lastVerifiedRevision": "d5165d5149c122e0ea80d294ce10d6d7566ab418",
     "next": "Exercise persistent storage and pod replacement before considering hosted Kubernetes"
+  },
+  {
+    "id": "A1",
+    "goal": "Passwordless sign-in, profile settings and synced account conversations",
+    "dependsOn": ["H2"],
+    "status": "verified",
+    "role": "master",
+    "evidence": "docs/progress.md#a1",
+    "lastVerifiedRevision": "1ac718f018702db78527dc73de7356cdb09f3d79",
+    "next": "Check the hosted sign-in and sync paths after rollout. Google sign-in is deferred."
   }
 ]

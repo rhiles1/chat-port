@@ -6,6 +6,26 @@ Open [Inside ModelPort](http://localhost:8080/info) or select **Tech stack** in 
 
 The [private AWS demo](https://chat.robhiles.com/) runs the Java provider and streams **Hello, world!** Cloudflare Access checks your email before the app loads. Turnstile verifies each new guest session. See the [deployment and recovery guide](docs/hosting.md) for the release process and the local Kubernetes exercise.
 
+## Email and synced chats
+
+Open the private demo, then choose **Sign in** in the sidebar. Continue with your verified Cloudflare email or request a six-digit ModelPort code. Use it in the same browser within ten minutes. Signing in creates your account on first use. Your profile name, theme, and signed-in conversations follow that account across browsers. The hosted rollout is invitation-only.
+
+Guest history stays in the current browser. Choose **Account settings → Copy guest chats** to copy conversations from that browser on this site into your account. Originals remain on the device. Chats on localhost and chat.robhiles.com belong to separate sites. Sign-in never silently uploads guest history.
+
+Account history refreshes on return to the app. Completed, stopped, failed and interrupted turns save when the request ends. Leaving during a stream can lose the unfinished turn. If two devices edit the same chat, save a copy or reload instead of overwriting the other version. The private demo supports up to 500 chats and 8 MiB of saved requests per account, with up to 500 turns and 1 MiB per chat. Deletion removes the synced chat from the active database. Existing encrypted backups age out separately.
+
+### Test email delivery locally
+
+By default localhost stays in guest mode. For a disposable email development environment, start a separate Compose project from PowerShell. Use synthetic addresses only. All codes in this environment are visible to anyone with access to the local inbox.
+
+```powershell
+$env:MODELPORT_PORT = '18090'
+docker compose -p modelport-inbox -f compose.yaml -f compose.mailpit.yaml up -d --build --wait
+Remove-Item Env:MODELPORT_PORT
+```
+
+Open [development chat](http://localhost:18090/) and [Mailpit](http://127.0.0.1:8025/). Sign in with a test address such as `reader@example.test`. Mail stays on this workstation. Stop the test project with `docker compose -p modelport-inbox -f compose.yaml -f compose.mailpit.yaml down`.
+
 ## Run on Windows
 
 Use Docker Desktop with Linux containers and Compose v2. Run the commands in PowerShell from the repository root. The initial build downloads dependencies and container images.
@@ -49,10 +69,10 @@ Stop the local stack with `docker compose down`, then run `docker compose -f com
 ## What stays local
 
 - Only Nginx publishes a port, on 127.0.0.1. It serves the Angular build and forwards same-origin API calls to Spring Boot. Local HTTP uses host-only HttpOnly SameSite=Strict cookies with Secure off. POST requests require matching Origin and CSRF protection.
-- Conversation text and partial replies live in this browser's IndexedDB. The current tab remembers its selection. Clearing site data erases history. Exports are plain local files. Unavailable browser storage can prevent changes from surviving a reload.
+- Guest conversation text and partial replies live in this browser's IndexedDB. Clearing site data erases guest history. Exports are plain local files. Signed-in history lives in PostgreSQL.
 - Each send passes the latest complete turns and new text to the local API. Limits are 4,000 UTF-16 units per message, 31 messages, 16,000 units total and 64 KiB of JSON. The UI flags omitted turns. Interrupted replies remain visible and never resume automatically.
 - Gemma uses 8,192 context tokens and at most 512 generated tokens. A conservative 7,000-byte UTF-8 input budget reserves space for formatting and output. Earlier chats remain accessible. Starting a new chat keeps demo turns out of Gemma's context.
-- Redis holds a guest reference for 30 minutes under a hashed key. After expiry or restart, an explicit send can establish a new guest. PostgreSQL keeps only the request ID, pseudonymous guest reference, provider, status and timestamps. Deleting a chat removes local text and leaves this metadata intact.
+- Redis holds guest sessions for 30 minutes and account sessions for 24 hours. A Redis restart ends sessions. PostgreSQL stores request IDs, owner references, provider, status and timestamps separately from synced history. Deleting a chat leaves request metadata intact.
 - The `db-data` and `db-auth` volumes belong together. The first start generates a random database password shared with the API through a read-only mount. Keep both volumes when stopping. Redis is ephemeral.
 
 ## Verify
