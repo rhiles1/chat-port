@@ -1,7 +1,6 @@
 import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './app';
 import { ChatError, ReplyRequest } from './stream';
@@ -16,11 +15,23 @@ describe('chat workspace', () => {
     vi.stubGlobal('indexedDB', new IDBFactory());
     sessionStorage.clear();
     vi.stubGlobal('fetch', vi.fn(async () => bootstrapResponse()));
-    TestBed.configureTestingModule({ imports: [App], providers: [provideRouter([])] });
+    TestBed.configureTestingModule({ imports: [App] });
   });
   afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
+  });
+
+  it('opens the technical résumé in a new tab even before a draft is started', async () => {
+    const fixture = TestBed.createComponent(App);
+    await vi.waitFor(() => expect(fixture.componentInstance.history.loaded()).toBe(true));
+    await fixture.whenStable();
+    const link = (fixture.nativeElement as HTMLElement).querySelector<HTMLAnchorElement>('a[aria-label="Tech stack"]')!;
+    expect(link.getAttribute('href')).toBe('/info');
+    expect(link.title).toBe('Technical résumé (PDF)');
+    expect(link.type).toBe('application/pdf');
+    expect(link.target).toBe('_blank');
+    expect(link.relList.contains('noopener')).toBe(true);
   });
 
   it('checks readiness on load and explicit submit and recovers without replaying a message', async () => {

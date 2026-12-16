@@ -11,11 +11,6 @@ export interface Account {
   theme: 'light' | 'dark' | 'system';
 }
 
-// Used for display only. Bootstrap determines which provider handles a request.
-export function isHosted(hostname = location.hostname): boolean {
-  return !['localhost', '127.0.0.1', '[::1]'].includes(hostname);
-}
-
 function interrupted(): never {
   throw new ChatError('The reply was interrupted. Retry when you’re ready.');
 }
