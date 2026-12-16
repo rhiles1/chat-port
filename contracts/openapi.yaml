@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ModelPort chat
-  version: 1.1.0
+  version: 1.2.0
   description: |
     All POSTs require a matching HTTP Origin and X-CSRF-Token from bootstrap.
     Send host-only HttpOnly SameSite=Strict cookies on path / including MP_CSRF
@@ -9,8 +9,9 @@ info:
     Local mode accepts localhost and 127.0.0.1 with matching Host and port.
     Hosted mode requires HTTPS Origin matching the configured hostname for POSTs,
     sets Secure cookies and sits behind Cloudflare Access.
-    No automatic retries. Obtain a fresh bootstrap and guest session for a new attempt.
-    Requests over 65536 bytes fail with 413. Problems contain no input text.
+    Signed-in sessions use MP_ACCOUNT. Login and logout rotate the CSRF token.
+    No automatic retries. Refresh bootstrap before a new attempt.
+    Chat requests over 65536 bytes fail with 413. Problems contain no input text.
     Use the active alias and limits reported by bootstrap. A model outage
     sets available to false and never switches providers or replays a turn.
 servers:
@@ -21,7 +22,7 @@ paths:
       operationId: bootstrap
       responses:
         '200':
-          description: Establish CSRF and report any live guest
+          description: Establish CSRF and report the provider, guest or signed-in account
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Bootstrap' }
@@ -45,7 +46,7 @@ paths:
   /api/chat/stream:
     post:
       operationId: stream
-      security: [{ guest: [] }]
+      security: [{ guest: [] }, { account: [] }]
       parameters:
         - { $ref: '#/components/parameters/Csrf' }
         - name: Idempotency-Key
@@ -90,7 +91,7 @@ paths:
   /api/chat/{requestId}/cancel:
     post:
       operationId: cancel
-      security: [{ guest: [] }]
+      security: [{ guest: [] }, { account: [] }]
       parameters:
         - { $ref: '#/components/parameters/Csrf' }
         - name: requestId
@@ -100,16 +101,226 @@ paths:
       responses:
         '204': { description: Owner canceled or already terminal }
         default: { $ref: '#/components/responses/Problem' }
+  /api/auth/request:
+    post:
+      operationId: requestCode
+      parameters:
+        - { $ref: '#/components/parameters/Csrf' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EmailLogin' }
+      responses:
+        '202':
+          description: Request accepted regardless of eligibility, cooldown or delivery status.
+        default: { $ref: '#/components/responses/Problem' }
+  /api/auth/verify:
+    post:
+      operationId: verifyEmail
+      parameters:
+        - { $ref: '#/components/parameters/Csrf' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/VerifyLogin' }
+      responses:
+        '200':
+          description: Use a six-digit email code from this browser once.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Bootstrap' }
+        default: { $ref: '#/components/responses/Problem' }
+  /api/auth/access:
+    post:
+      operationId: signInWithAccess
+      parameters:
+        - { $ref: '#/components/parameters/Csrf' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Empty' }
+      responses:
+        '200':
+          description: Start an account session with an allowlisted, signed Cloudflare Access assertion.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Bootstrap' }
+        default: { $ref: '#/components/responses/Problem' }
+  /api/auth/logout:
+    post:
+      operationId: signOut
+      parameters:
+        - { $ref: '#/components/parameters/Csrf' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Empty' }
+      responses:
+        '200':
+          description: Revoke the current app session and rotate CSRF.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Bootstrap' }
+        default: { $ref: '#/components/responses/Problem' }
+  /api/account:
+    post:
+      operationId: updateProfile
+      security: [{ account: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/Csrf' }
+        - { $ref: '#/components/parameters/Owner' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Profile' }
+      responses:
+        '200':
+          description: Save display name and theme.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Bootstrap' }
+        default: { $ref: '#/components/responses/Problem' }
+  /api/conversations/save:
+    post:
+      operationId: saveConversation
+      security: [{ account: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/Csrf' }
+        - { $ref: '#/components/parameters/Owner' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Conversation' }
+      responses:
+        '200':
+          description: Save a terminal snapshot. Send version zero to create or the current version to update. Maximum body 1 MiB.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Conversation' }
+        default: { $ref: '#/components/responses/Problem' }
+  /api/conversations/delete:
+    post:
+      operationId: deleteConversation
+      security: [{ account: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/Csrf' }
+        - { $ref: '#/components/parameters/Owner' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/VersionedId' }
+      responses:
+        '204':
+          description: Delete one conversation and its turns if the version still matches.
+        default: { $ref: '#/components/responses/Problem' }
+  /api/conversations/clear:
+    post:
+      operationId: clearConversations
+      security: [{ account: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/Csrf' }
+        - { $ref: '#/components/parameters/Owner' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Empty' }
+      responses:
+        '204':
+          description: Delete all conversations owned by this account, including archived items.
+        default: { $ref: '#/components/responses/Problem' }
+  /api/conversations:
+    get:
+      operationId: conversations
+      security: [{ account: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/Owner' }
+      responses:
+        '200':
+          description: All conversations for this account, most recent first.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Conversation' }
+        default: { $ref: '#/components/responses/Problem' }
 components:
   securitySchemes:
     guest: { type: apiKey, in: cookie, name: MP_SESSION }
+    account: { type: apiKey, in: cookie, name: MP_ACCOUNT }
   parameters:
+    Owner:
+      name: X-ModelPort-Account
+      in: header
+      required: true
+      description: Must match the signed-in account. Does not confer access.
+      schema: { type: string, format: uuid }
     Csrf:
       name: X-CSRF-Token
       in: header
       required: true
       schema: { type: string }
   schemas:
+    Empty: { type: object, additionalProperties: false }
+    EmailLogin:
+      type: object
+      required: [email]
+      properties:
+        email: { type: string, format: email, maxLength: 254 }
+    VerifyLogin:
+      allOf:
+        - { $ref: '#/components/schemas/EmailLogin' }
+        - type: object
+          required: [code]
+          properties:
+            code: { type: string, pattern: '^[0-9]{6}$' }
+    Profile:
+      type: object
+      required: [displayName, theme]
+      properties:
+        displayName: { type: string, maxLength: 60 }
+        theme: { enum: [system, light, dark] }
+    Account:
+      allOf:
+        - { $ref: '#/components/schemas/Profile' }
+        - { $ref: '#/components/schemas/EmailLogin' }
+        - type: object
+          required: [id]
+          properties:
+            id: { type: string, format: uuid }
+    VersionedId:
+      type: object
+      required: [id, version]
+      properties:
+        id: { type: string, format: uuid }
+        version: { type: integer, minimum: 0 }
+    Conversation:
+      allOf:
+        - { $ref: '#/components/schemas/VersionedId' }
+        - type: object
+          required: [title, archived, turns]
+          properties:
+            title: { type: string, minLength: 1, maxLength: 160 }
+            archived: { type: boolean }
+            updated: { type: integer, readOnly: true, description: Server time in Unix milliseconds }
+            turns:
+              type: array
+              minItems: 1
+              maxItems: 500
+              items:
+                type: object
+                required: [user, reply, state]
+                properties:
+                  user: { type: string, minLength: 1, maxLength: 4000 }
+                  reply: { type: string, maxLength: 65536 }
+                  state: { enum: [complete, length, stopped, interrupted, failed] }
     Model:
       type: string
       enum: [demo, 'gemma3:12b']
@@ -133,14 +344,22 @@ components:
         limits: { $ref: '#/components/schemas/Limits' }
         available: { type: boolean }
         sessionActive: { type: boolean }
+        authEnabled: { type: boolean }
+        accessEmail: { type: [string, 'null'] }
+        localMail: { type: boolean }
+        account:
+          anyOf:
+            - { $ref: '#/components/schemas/Account' }
+            - { type: 'null' }
         turnstileSiteKey: { type: [string, 'null'] }
         csrfToken: { type: string }
   responses:
     Problem:
       description: |
-          400 invalid_request, 401 session_expired, 403 forbidden (Origin/CSRF) or verification_failed (hosted guest),
-        404 not_found (unknown or foreign ID), 409 duplicate_request,
-        413 payload_too_large, 415 unsupported_media_type, 503 unavailable.
+        400 invalid_request, 401 session_expired, sign-in required, invalid_code or account_changed,
+        403 forbidden (Origin/CSRF) or verification_failed (hosted guest),
+        404 not_found (unknown or foreign ID), 409 duplicate_request or version_conflict,
+        413 payload_too_large or library_full, 415 unsupported_media_type, 503 unavailable.
       content:
         application/problem+json:
           schema:

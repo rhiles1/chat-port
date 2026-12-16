@@ -23,12 +23,15 @@ services:
     image: ${API_IMAGE:?Set API_IMAGE to the API release image}
     build: !reset null
     restart: unless-stopped
+    env_file:
+      - /etc/modelport/accounts.env
     environment:
       MODELPORT_MODEL: demo
       MODELPORT_TURNSTILE_SITEKEY: ${MODELPORT_TURNSTILE_SITEKEY:?Missing Turnstile site key}
       MODELPORT_PUBLIC_HOST: ${MODELPORT_PUBLIC_HOST:?Set the bare public DNS hostname}
     volumes:
       - /etc/modelport/turnstile:/run/secrets/turnstile:ro
+      - /run/modelport-mail:/run/modelport-mail:ro
 
   postgres:
     logging: *log

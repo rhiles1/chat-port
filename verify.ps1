@@ -9,9 +9,12 @@ $unit = $run + 'unit'
 $results = "./e2e/test-results/$run"
 $previousPort = $env:MODELPORT_PORT
 $previousResults = $env:MODELPORT_RESULTS
+$previousMailPort = $env:MODELPORT_MAIL_PORT
+$env:MODELPORT_MAIL_PORT = '0'
 $env:MODELPORT_PORT = "$Port"
 $env:MODELPORT_RESULTS = $results
 $overlay = @('-f', 'compose.yaml', '-f', 'ops/test.yaml')
+$mailOverlay = @('-f', 'compose.yaml', '-f', 'compose.mailpit.yaml', '-f', 'ops/test.yaml')
 $recovery = "$run-recovery"
 $observed = [Collections.Generic.List[string]]::new()
 
@@ -139,13 +142,28 @@ try {
     Invoke-Stack up -d --wait --wait-timeout 150
     $after = @(Invoke-DatabaseQuery $snapshot)
     if (-not $before.Count -or (Compare-Object $before $after)) { throw 'PostgreSQL metadata changed across restart' }
-    Write-Host "Verified $($before.Count) metadata records across down/up. All checks passed."
+    Write-Host "Verified $($before.Count) metadata records across down/up."
+    if ((Invoke-DatabaseQuery 'SELECT count(*) FROM conversation_turns') -ne '0') {
+        throw 'Guest transcript persisted'
+    }
+    Invoke-DockerCheck compose -p $run @mailOverlay up -d --wait --wait-timeout 150 web
+    $web = Invoke-Stack ps -q web
+    Invoke-DockerCheck run --rm --network "container:$web" -v "${PSScriptRoot}/verification:/verification:ro" node:24.19.0-alpine node /verification/accounts.mjs
+    Invoke-DockerCheck compose -p $run @mailOverlay run --rm --no-deps -e MODELPORT_MAILPIT=http://mailpit:8025 browser npx --no-install playwright test account.spec.mjs
+    if ((Invoke-DatabaseQuery 'SELECT count(*) FROM conversation_turns') -ne '2') {
+        throw 'Unexpected transcript count after account tests'
+    }
+    if ((Invoke-Stack logs api web postgres redis --no-color) -match 'example\.test|Cedar journal|Linden journal|MP_ACCOUNT=|X-ModelPort-Account:') {
+        throw 'Private account data in service logs'
+    }
+    Write-Host 'Verified account storage and isolated email delivery. All checks passed.'
 } finally {
     try {
-        Invoke-DockerCheck compose -p $run @overlay down -v --rmi local
+        Invoke-DockerCheck compose -p $run @mailOverlay down -v --rmi local
     } finally {
         $env:MODELPORT_PORT = $previousPort
         $env:MODELPORT_RESULTS = $previousResults
+        $env:MODELPORT_MAIL_PORT = $previousMailPort
         Pop-Location
     }
 }

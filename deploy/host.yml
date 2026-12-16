@@ -174,13 +174,97 @@
       changed_when: false
       failed_when: aws_project.rc != 0 or not (aws_project.stdout is match('^[0-9]{12}$'))
 
+    - name: Install the SES SDK for the host mail socket
+      ansible.builtin.dnf:
+        name: python3-boto3
+        state: present
+
+    - name: Install the login email handler outside the release directory
+      ansible.builtin.command: aws s3 cp s3://modelport-private-{{ aws_project.stdout }}-us-east-2/admin/send_code.py /usr/local/lib/modelport-mail.py --only-show-errors --region us-east-2
+      changed_when: false
+
+    - name: Protect the email handler from modification
+      ansible.builtin.file:
+        path: /usr/local/lib/modelport-mail.py
+        owner: root
+        group: root
+        mode: '0644'
+
+    - name: Read the private sign-in configuration
+      ansible.builtin.command: aws ssm get-parameter --region us-east-2 --name /modelport/accounts --with-decryption --query Parameter.Value --output text
+      register: login_config
+      no_log: true
+      changed_when: false
+
+    - name: Configure the sender and API with the same approved address
+      ansible.builtin.copy:
+        dest: /etc/modelport/accounts.env
+        content: "{{ login_config.stdout | trim }}\n"
+        mode: '0600'
+        owner: root
+      no_log: true
+      diff: false
+
+    - name: Install one-shot SES sender without exposing instance credentials to containers
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/modelport-mail@.service
+        mode: '0644'
+        content: |
+          [Unit]
+          Description=Send a ModelPort login code
+          [Service]
+          DynamicUser=true
+          StandardInput=socket
+          StandardOutput=inherit
+          StandardError=null
+          EnvironmentFile=/etc/modelport/accounts.env
+          ExecStart=/usr/bin/python3 -I /usr/local/lib/modelport-mail.py
+          RuntimeMaxSec=15
+          NoNewPrivileges=true
+          PrivateTmp=true
+          ProtectHome=true
+          ProtectSystem=strict
+          MemoryMax=128M
+
+    - name: Match the API container group for socket access
+      ansible.builtin.group:
+        name: modelport-api
+        gid: '10001'
+        state: present
+
+    - name: Grant the application group access to a local mail-only socket
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/modelport-mail.socket
+        mode: '0644'
+        content: |
+          [Unit]
+          Description=ModelPort passwordless mail socket
+          Before=docker.service
+          [Socket]
+          ListenStream=/run/modelport-mail/otp
+          SocketGroup=modelport-api
+          SocketMode=0660
+          DirectoryMode=0755
+          Accept=yes
+          MaxConnections=2
+          [Install]
+          WantedBy=sockets.target
+      register: mail_unit
+
+    - name: Prepare the login mail socket
+      ansible.builtin.systemd:
+        name: modelport-mail.socket
+        daemon_reload: true
+        enabled: true
+        state: "{{ 'restarted' if mail_unit.changed else 'started' }}"
+
     - name: Install daily encrypted backup service
       ansible.builtin.copy:
         dest: /etc/systemd/system/modelport-backup.service
         mode: '0644'
         content: |
           [Unit]
-          Description=Back up ModelPort PostgreSQL metadata
+          Description=Back up ModelPort account data and request metadata
           After=docker.service network-online.target
           ConditionPathExists=/opt/modelport/current
           [Service]

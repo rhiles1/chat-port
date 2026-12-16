@@ -7,7 +7,17 @@
 1. Cloudflare handles HTTPS and checks the email policy for the entire hostname, including the API. Access sessions last eight hours. Modify the exact-email allowlist on the ModelPort application to invite someone. Keep the default deny policy and the apex and www Vercel records intact.
 2. The outbound `modelport-chat` tunnel connects to Nginx at `127.0.0.1:8080` on one EC2 t3.small in us-east-2. The security group has no inbound rules. Use AWS Systems Manager for administration.
 3. Nginx serves Angular and proxies the stream to Spring. The API checks Host, Origin and CSRF. On guest creation it sends the Turnstile token to Siteverify and checks success, hostname and the guest action. The widget site key is public. Verification failures block new guests.
-4. Redis holds temporary sessions. PostgreSQL stores request metadata. Transcripts live in browser IndexedDB. Signing out of Access does not erase browser data.
+4. Guest transcripts live in IndexedDB. Spring Security authenticates account sessions using a hashed lookup key in Redis. PostgreSQL stores profile data, request metadata and signed-in conversations. Every read and write uses the authenticated owner. A second account ID check prevents stale tabs from saving under the wrong identity.
+
+## Passwordless access
+
+The perimeter stays in place for guests and signed-in users. A ModelPort sign-in is optional. Spring verifies the Access token signature, issuer, audience, expiry and approved email for the one-click shortcut. The email code path uses Amazon SES in us-east-2. Both paths sign in to the same normalized email. The application rotates CSRF at login and logout. Signing out of ModelPort alone leaves Cloudflare Access active. For shared devices also sign out of Access and clear any local guest data.
+
+An email code is bound to the requesting browser. A pending code expires after ten minutes, five incorrect guesses or an API restart. Redis stores an HMAC proof. Issuance has a one-minute cooldown and limits per address, browser and deployment. The API acknowledges well-formed requests without disclosing address eligibility. A systemd socket restricted to the API group passes the code to a one-shot sender on the host. It accepts a single address and a fixed template. The instance role permits SES SendEmail from `signin@auth.robhiles.com` only to the configured recipient. Containers have no AWS keys.
+
+The private rollout uses the SES sandbox. Verify the recipient and the `auth.robhiles.com` domain in us-east-2. Its DKIM records are DNS-only CNAMEs. Keep the single Access allowlist address, Terraform `TF_VAR_mail_recipient` and the `MODELPORT_MAIL_RECIPIENT` value in the encrypted SSM parameter `/modelport/accounts` aligned. That parameter is a three-line environment file. Its other keys are `MODELPORT_ACCESS_ISSUER` (the HTTPS team domain without a trailing slash) and `MODELPORT_ACCESS_AUDIENCE` (the app AUD tag). After a change, reapply Terraform, rerun Ansible and recreate the API. Check `systemctl is-active modelport-mail.socket` and the SES delivery metrics. Never send sign-in codes through a debug endpoint or print them in logs.
+
+The default local stack has no trusted email delivery. The Mailpit exercise in the README uses separate containers and fake accounts. Never enable the local inbox on an Internet-facing deployment.
 
 ## Delivery and recovery
 
@@ -31,7 +41,7 @@ Use the modelport AWS profile in us-east-2. Initialize Terraform with the existi
 
 The systemd timer runs at 05:00 UTC. Run `systemctl start modelport-backup.service` to take a backup on demand. Check the unit result and the latest encrypted S3 object under backups/. Dumps expire after 14 days with a further one-day lifecycle for noncurrent versions. Redis, local chat text and database passwords are excluded.
 
-For a restore drill, download a dump with an authorized operator profile into a private directory. Use a fresh isolated PostgreSQL 17 database and `pg_restore --no-owner --no-acl --exit-on-error -U modelport -d modelport` with the dump on stdin. Check the schema and request counts. Dispose of the test database and dump. For actual recovery stop writers first, preserve the original volumes, and verify the restored database before switching over.
+Backups include personal email addresses and account conversations. Treat them as private data. For a restore drill, download a dump with an authorized operator profile into a private directory. Use a fresh isolated PostgreSQL 17 database and `pg_restore --no-owner --no-acl --exit-on-error -U modelport -d modelport` with the dump on stdin. Check counts in app_users, conversations, conversation_turns and chat_requests without printing contents. Dispose of the test database and dump. For actual recovery stop writers first, preserve the original volumes and verify the restored database before switching over.
 
 Check CloudWatch for ModelPort-StatusCheckFailed and ModelPort-CPUUtilization. The $30 monthly AWS budget tracks the whole project. It does not cap charges. There are no email notifications configured for the budget or alarms. Check backup age, disk use and tunnel health separately.
 

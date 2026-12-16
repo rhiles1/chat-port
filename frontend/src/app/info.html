@@ -15,13 +15,13 @@
       <h1>Inside ModelPort</h1>
       @switch (model()) {
         @case ('demo') {
-          <p>This {{ hosted ? 'hosted' : 'local' }} demo streams a fixed reply from Java to Angular. Every message gets the same greeting. Your browser saves the chat history.</p>
+          <p>This {{ hosted ? 'hosted' : 'local' }} demo streams a fixed reply from Java to Angular. Every message gets the same greeting.</p>
         }
         @case ('gemma3:12b') {
-          <p>Gemma 3 12B runs locally in Ollama. Java streams its replies to Angular, and your browser saves the chat history.</p>
+          <p>Gemma 3 12B runs locally in Ollama. Java streams its replies to Angular as the model generates them.</p>
         }
         @default {
-          <p>ModelPort streams replies from a Java API to Angular and saves chat history in the browser.</p>
+          <p>ModelPort streams replies from a Java API to Angular.</p>
         }
       }
       <div class="live" role="status" [class.ready]="ready()">{{ status() }}</div>
@@ -85,7 +85,11 @@
     <div class="stores">
       <div><svg lucideDatabase></svg>
         <div><h3>PostgreSQL 17 · Flyway</h3>
-          <p>Each request has a unique ID, provider, guest reference, state and timestamps. JDBC writes this metadata without holding a transaction open while the reply streams.</p>
+          @if (auth()) {
+            <p>When you sign in, PostgreSQL stores your settings and chats for access across devices. Guest chats stay in this browser unless you choose to copy them.</p>
+          } @else {
+            <p>Each request has a unique ID, provider, guest reference, state and timestamps. JDBC writes this metadata without holding a transaction open while the reply streams.</p>
+          }
         </div>
       </div>
       <div><svg lucideTimer></svg>

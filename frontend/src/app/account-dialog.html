@@ -1,0 +1,110 @@
+<dialog #panel data-testid="account-dialog" aria-labelledby="account-title" (cancel)="$event.preventDefault(); !busy() && close()">
+  <form (submit)="$event.preventDefault(); submit()" [attr.aria-busy]="busy()">
+    <button type="button" class="close icon" aria-label="Close" [disabled]="busy()" (click)="close()">
+      <svg lucideX></svg>
+    </button>
+    @switch (step()) {
+      @case ('email') {
+        <img src="/mark.svg" height="39" width="39" alt="">
+        <h2 id="account-title">Sign in to ModelPort</h2>
+        <p>Sync chats across devices. Guest chats stay in this browser unless you choose to copy them.</p>
+        @if (history.accessEmail(); as identity) {
+          <button type="button" class="primary wide" data-initial data-testid="access-sign-in" [disabled]="busy()" (click)="access()">
+            <svg lucideShieldCheck></svg><span>Continue as {{ identity }}</span>
+          </button>
+        }
+        @if (history.authEnabled()) {
+          @if (history.accessEmail()) { <div class="divider">or use an email code</div> }
+          <label>Email address
+            <input #address type="email" autocomplete="email" placeholder="you@example.com" required maxlength="254"
+              data-testid="email" [attr.data-initial]="history.accessEmail() ? null : ''"
+              [value]="email()" (input)="email.set(address.value)" [disabled]="busy()">
+          </label>
+          <button type="submit" class="wide" [class.primary]="!history.accessEmail()" [class.secondary]="history.accessEmail()"
+            [disabled]="busy() || !email().trim()" data-testid="request-code">
+            <svg lucideMail></svg>Send code
+          </button>
+        }
+      }
+      @case ('code') {
+        <svg lucideMail class="badge"></svg>
+        <h2 id="account-title">Check your inbox</h2>
+        <p>Enter the six-digit code sent to <strong>{{ email() }}</strong>. It expires in 10 minutes.</p>
+        <label>Verification code
+          <input #digits autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required
+            class="digits" [value]="code()" (input)="code.set(digits.value)" [disabled]="busy()"
+            data-testid="code" data-initial placeholder="000000">
+        </label>
+        <button type="submit" class="primary wide" data-testid="verify-code" [disabled]="busy() || code().length !== 6">Sign in</button>
+        <div class="row">
+          <button type="button" class="subtle" (click)="show('email')" [disabled]="busy()">
+            <svg lucideArrowLeft></svg>Edit email
+          </button>
+          <button type="button" class="subtle" (click)="requestCode()" [disabled]="busy() || !!cooldown()">
+            Resend{{ cooldown() ? ' in ' + cooldown() + 's' : ' code' }}
+          </button>
+        </div>
+      }
+      @case ('profile') {
+        <h2 id="account-title">Account settings</h2>
+        <p>{{ history.account()?.email }}</p>
+        <label>Display name
+          <input #display [value]="name()" (input)="name.set(display.value)" autocomplete="nickname"
+            placeholder="Your name" maxlength="60" data-testid="display-name" [disabled]="busy()" data-initial>
+        </label>
+        <fieldset [disabled]="busy()">
+          <legend>Appearance</legend>
+          <div class="themes">
+            @for (option of themes; track option) {
+              <button type="button" [attr.aria-pressed]="theme() === option" [attr.data-testid]="'theme-' + option"
+                (click)="theme.set(option)">
+                @switch (option) {
+                  @case ('light') { <svg lucideSun></svg> }
+                  @case ('dark') { <svg lucideMoon></svg> }
+                  @default { <svg lucideMonitor></svg> }
+                }
+                {{ option }}
+              </button>
+            }
+          </div>
+        </fieldset>
+        <button type="submit" class="primary wide" data-testid="save-settings" [disabled]="busy()">Save changes</button>
+        <div class="options">
+          <button type="button" data-testid="import-chats" (click)="show('import')" [disabled]="busy() || !!history.syncError()">
+            <svg lucideUpload></svg>Copy guest chats<svg lucideChevronRight></svg>
+          </button>
+          <button type="button" data-testid="logout" (click)="logout()" [disabled]="busy()">
+            <svg lucideLogOut></svg>{{ hosted ? 'Sign out of ModelPort' : 'Sign out' }}
+          </button>
+          @if (hosted) {
+            <p class="access-note">Signing out of ModelPort leaves Cloudflare Access active in this browser.</p>
+            <button type="button" data-testid="logout-access" (click)="logout(true)" [disabled]="busy()">
+              <svg lucideShieldCheck></svg>Sign out of both on this browser
+            </button>
+          }
+          @if (history.unsaved()) {
+            <p class="danger">Signing out discards unsaved changes. Export this chat first to keep a copy.</p>
+          }
+        </div>
+      }
+      @case ('import') {
+        <svg lucideUpload class="badge"></svg>
+        <h2 id="account-title">Copy guest chats?</h2>
+        <p>Copy all guest conversations from this browser to <strong>{{ history.account()?.email }}</strong> so you can open them on other devices.</p>
+        <p>The originals stay in this browser. Identical copies are skipped.</p>
+        <button type="submit" class="primary wide" data-testid="confirm-import" [disabled]="busy()">
+          {{ busy() ? 'Copying chats…' : 'Copy to my account' }}
+        </button>
+        <button type="button" class="subtle wide" (click)="show('profile')" [disabled]="busy()" data-initial>Cancel</button>
+      }
+    }
+    @if (history.localMail() && (step() === 'email' || step() === 'code')) {
+      <p class="mailpit">Development codes go only to local Mailpit.
+        <a href="http://127.0.0.1:8025" target="_blank" rel="noopener noreferrer">Open the default inbox</a>
+        (port 8025).
+      </p>
+    }
+    @if (error()) { <p role="alert" class="danger">{{ error() }}</p> }
+    @if (busy() && step() !== 'import') { <p class="working" role="status">Please wait…</p> }
+  </form>
+</dialog>

@@ -1,0 +1,35 @@
+# Optional local inbox for sign-in tests. Never combine this with hosted mode.
+services:
+  api:
+    environment:
+      MODELPORT_MAILPIT_URL: http://mailpit:8025
+    depends_on:
+      mailpit:
+        condition: service_healthy
+
+  mailpit:
+    image: axllent/mailpit:v1.35.1@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721
+    networks: [edge]
+    ports:
+      - "127.0.0.1:${MODELPORT_MAIL_PORT:-8025}:8025"
+    user: "10001:10001"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    environment:
+      MP_DATABASE: /tmp/inbox.db
+      MP_MAX_AGE: 1h
+      MP_MAX_MESSAGES: "100"
+      MP_MAX_MESSAGE_SIZE: "1"
+      MP_ALLOWED_HOSTS: localhost,127.0.0.1,mailpit
+      MP_SMTP_BIND_ADDR: 127.0.0.1:1025
+      MP_DISABLE_VERSION_CHECK: "true"
+      MP_BLOCK_REMOTE_CSS_AND_FONTS: "true"
+      MP_QUIET: "true"
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 5s
+      timeout: 3s
+      retries: 10

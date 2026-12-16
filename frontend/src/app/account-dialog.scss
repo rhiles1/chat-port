@@ -1,0 +1,43 @@
+dialog { width: min(425px, 100% - 24px); padding: 27px; max-height: calc(100dvh - 28px); }
+h2 { margin: 0 34px 6px 0; font-size: 22px; letter-spacing: -.04em; line-height: 1.25; }
+img, svg.badge { display: block; margin-bottom: 16px; }
+svg.badge { width: 31px; height: 31px; color: var(--accent-text); }
+p + p { margin-top: 12px; }
+p strong { color: var(--ink); }
+label, legend { display: block; margin: 21px 0 0; font-size: 13px; font-weight: 600; }
+input { display: block; margin-top: 7px; font-size: 16px; font-weight: 440; }
+.digits { text-align: center; letter-spacing: .35em; font-size: 23px; font-variant-numeric: tabular-nums; }
+.wide { width: 100%; min-height: 44px; margin-top: 18px; padding: 10px; }
+.wide span { min-width: 0; }
+.secondary { border: 1px solid var(--border); }
+.divider {
+  display: flex; align-items: center; margin-top: 20px; gap: 11px;
+  color: var(--muted); font-size: 12px;
+  &::before, &::after { content: ''; height: 1px; flex: 1; background: var(--stroke); }
+}
+.row { display: flex; flex-wrap: wrap; justify-content: space-between; margin-top: 10px; }
+.subtle { font-size: 13px; color: var(--accent-text); padding: 5px; gap: 5px; }
+.subtle:disabled { color: var(--muted); }
+.subtle svg, .themes svg { width: 16px; height: 16px; }
+fieldset { border: none; min-inline-size: 0; margin: 18px 0 0; padding: 0; }
+legend { margin: 0 0 6px; }
+.themes {
+  display: flex; background: var(--panel); border-radius: 10px; gap: 4px; padding: 4px;
+  button { flex: 1; text-transform: capitalize; font-size: 13px; gap: 6px; font-weight: 550; color: var(--muted); }
+  button[aria-pressed="true"] { background: var(--surface); color: var(--accent-text); box-shadow: 0 1px 5px var(--shadow); }
+}
+.options {
+  margin: 22px 0 -8px; padding-top: 12px; border-top: 1px solid var(--stroke);
+  button { text-align: left; padding: 8px; width: 100%; justify-content: flex-start; gap: 11px; min-height: 42px; }
+  svg { width: 17px; height: 17px; color: var(--muted); }
+  svg + svg { margin-left: auto; }
+  .access-note { font-size: 13px; margin: 0 6px 6px 36px; }
+}
+a { color: var(--accent-text); }
+.mailpit, .working, .danger { margin-top: 14px; text-align: center; font-size: 13px; }
+.danger { color: var(--error); }
+@media (max-width: 375px) {
+  dialog { padding: 21px 17px; }
+  .themes button { gap: 3px; }
+  .themes svg { width: 13px; height: 13px; }
+}

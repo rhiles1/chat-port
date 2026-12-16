@@ -176,7 +176,57 @@ aside {
     color: var(--muted);
     svg { width: 16px; height: 16px; }
   }
+  .filters {
+    display: flex;
+    margin: 22px 0 8px;
+    border-bottom: 1px solid var(--stroke);
+    button {
+      flex: 1;
+      font-size: 13px;
+      color: var(--muted);
+      border-radius: 7px 7px 0 0;
+      gap: 6px;
+      svg { height: 15px; width: 15px; }
+      &[aria-pressed="true"] {
+        color: var(--accent-text);
+        box-shadow: inset 0 -2px var(--accent);
+      }
+    }
+  }
   footer {
+    flex-direction: column;
+    .device-note { display: flex; gap: 10px; }
+    &.guest button {
+      color: var(--accent-text);
+      background: var(--accent-soft);
+      padding: 10px 8px;
+      margin: -4px -6px 5px;
+      &:enabled:hover { box-shadow: inset 0 0 0 1px var(--focus); }
+    }
+    &.profile {
+      padding: 14px 0;
+      gap: 6px;
+      .sync-state { display: flex; align-items: center; gap: 6px; font-size: 12px; margin: 0 6px; }
+      .sync-state svg { width: 15px; height: 15px; }
+      button { padding: 8px 6px; text-align: left; }
+      .avatar {
+        flex: none;
+        display: grid;
+        place-items: center;
+        width: 36px;
+        height: 36px;
+        background: var(--accent-soft);
+        color: var(--accent-text);
+        font-weight: 720;
+        font-size: 16px;
+        border-radius: 50%;
+      }
+      .identity {
+        flex: 1; min-width: 0;
+        strong, small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        small { font-size: 12px; font-weight: 440; }
+      }
+    }
     border-top: 1px solid var(--stroke);
     display: flex;
     gap: 11px;
@@ -415,6 +465,8 @@ dialog {
   max-width: 90vw;
   margin: auto;
   inset: 85px 0 auto;
+  text-align: center;
+  overflow-wrap: anywhere;
   padding: 9px 16px;
   background: var(--ink);
   color: var(--canvas);

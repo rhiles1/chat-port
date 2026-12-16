@@ -12,6 +12,8 @@ export interface Chat {
   id: string;
   title: string;
   updated: number;
+  archived?: boolean;
+  version?: number;
   turns: Turn[];
 }
 
@@ -58,6 +60,12 @@ export class HistoryStore {
     } finally {
       this.loaded.set(true);
     }
+  }
+
+  async copies(): Promise<Chat[]> {
+    const db = await this.db;
+    if (!db) throw new Error('Storage unavailable');
+    return db.getAll('chats');
   }
 
   select(id: string | null): void {
