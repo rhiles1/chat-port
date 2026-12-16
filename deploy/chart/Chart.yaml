@@ -1,0 +1,5 @@
+apiVersion: v2
+name: modelport
+description: Disposable local demo with pod-private PostgreSQL and Redis
+type: application
+version: 0.1.0

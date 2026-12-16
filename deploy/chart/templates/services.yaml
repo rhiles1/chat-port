@@ -1,0 +1,14 @@
+{{- range $name := list "web" "api" }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+spec:
+  type: ClusterIP
+  selector:
+    app: {{ $name }}
+  ports:
+    - port: 8080
+      targetPort: 8080
+{{- end }}

@@ -1,0 +1,117 @@
+apiVersion: v1
+kind: Secret
+metadata:
+  name: db-auth
+type: Opaque
+data:
+  password: {{ randAlphaNum 40 | b64enc | quote }}
+---
+# This disposable test deliberately keeps the two stores on pod loopback.
+# The PostgreSQL data and its secret have no lifecycle beyond this test.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app: api }
+  template:
+    metadata:
+      labels: { app: api }
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        fsGroup: 70
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: api
+          image: {{ .Values.api | quote }}
+          imagePullPolicy: Never
+          securityContext: &sandbox
+            runAsUser: 10001
+            runAsGroup: 10001
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          env:
+            - { name: MODELPORT_MODEL, value: demo }
+            - { name: SPRING_DATASOURCE_URL, value: "jdbc:postgresql://127.0.0.1:5432/modelport" }
+            - { name: SPRING_DATASOURCE_USERNAME, value: modelport }
+            - name: SPRING_DATASOURCE_PASSWORD
+              valueFrom: &credential
+                secretKeyRef: { name: db-auth, key: password }
+            - { name: SPRING_DATA_REDIS_HOST, value: "127.0.0.1" }
+          resources:
+            requests: { cpu: 250m, memory: 256Mi }
+            limits: { cpu: "2", memory: 768Mi }
+          startupProbe:
+            httpGet: { path: /actuator/health, port: 8080 }
+            periodSeconds: 3
+            failureThreshold: 40
+            timeoutSeconds: 3
+          readinessProbe:
+            httpGet: { path: /actuator/health, port: 8080 }
+            periodSeconds: 5
+            timeoutSeconds: 3
+          livenessProbe:
+            tcpSocket: { port: 8080 }
+            periodSeconds: 10
+          volumeMounts:
+            - { name: java-tmp, mountPath: /tmp }
+
+        - name: postgres
+          image: {{ .Values.postgres | quote }}
+          imagePullPolicy: Never
+          args: [postgres, "-c", "listen_addresses=127.0.0.1"]
+          securityContext:
+            <<: *sandbox
+            runAsUser: 70
+            runAsGroup: 70
+          env:
+            - { name: POSTGRES_USER, value: modelport }
+            - { name: POSTGRES_DB, value: modelport }
+            - { name: PGDATA, value: /var/lib/postgresql/data/pgdata }
+            - name: POSTGRES_PASSWORD
+              valueFrom: *credential
+          resources:
+            requests: { cpu: 70m, memory: 96Mi }
+            limits: { cpu: 500m, memory: 384Mi }
+          readinessProbe: &pgcheck
+            exec:
+              command: [pg_isready, "-h", "127.0.0.1", "-U", modelport, "-d", modelport]
+            periodSeconds: 5
+            timeoutSeconds: 3
+          livenessProbe:
+            <<: *pgcheck
+            initialDelaySeconds: 30
+          volumeMounts:
+            - { name: database, mountPath: /var/lib/postgresql/data }
+            - { name: pg-run, mountPath: /var/run/postgresql }
+
+        - name: redis
+          image: {{ .Values.redis | quote }}
+          imagePullPolicy: Never
+          command: [redis-server, "--bind", "127.0.0.1", "--save", "", "--appendonly", "no"]
+          securityContext:
+            <<: *sandbox
+            runAsUser: 999
+            runAsGroup: 1000
+          resources:
+            requests: { cpu: 20m, memory: 16Mi }
+            limits: { cpu: 200m, memory: 96Mi }
+          readinessProbe: &cachecheck
+            exec: { command: [redis-cli, ping] }
+            periodSeconds: 5
+            timeoutSeconds: 3
+          livenessProbe: *cachecheck
+      volumes:
+        - name: java-tmp
+          emptyDir: { sizeLimit: 64Mi }
+        - name: database
+          emptyDir: { sizeLimit: 512Mi }
+        - name: pg-run
+          emptyDir: { sizeLimit: 8Mi }
