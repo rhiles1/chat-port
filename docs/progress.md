@@ -112,3 +112,11 @@ The chat uses a compact sidebar, a single greeting and a shorter composer. Email
 In us-east-2, SES granted production access. The runtime role permits only the verified sign-in sender and no longer reads the former recipient setting. Terraform changed three resources in place. IAM Access Analyzer returned zero findings. Ansible updated two tasks without failures. The production mail socket rejected invalid input and SES accepted a delivery to the [AWS mailbox simulator](https://docs.aws.amazon.com/ses/latest/dg/send-an-email-from-console.html).
 
 Tests cover first-time sign-in, cooldowns, independent browsers, bounded delivery, sender errors, simultaneous Google and email sign-in, deletion and account isolation. The V6 rehearsal preserved all three synthetic account IDs and moved only the non-Gmail Google contact. See [the hosting guide](hosting.md) for the V6 rollback limits.
+
+[Run 49875700999](https://github.com/rhiles1/modelport/actions/runs/49875700999) deployed f478d83. The hosted email form reached code entry for the AWS simulator. SES reported one send and one delivery in the verification window. Guest chat streamed its expected response. The existing account and both saved conversations survived the migration.
+
+## A5
+
+At 167c31b, Account settings keeps the signed-in address, Appearance and Sign out. The profile editor and guest import flow are removed. Theme selection previews immediately, saves without a submit button and preserves any existing display name. Failed writes restore the last saved preference. A change of account discards any queued choice.
+
+All 63 Angular tests and the production build passed. An isolated Chromium check at widths of 320, 375 and 1366 pixels used a delayed account response. The dialog fit at all three sizes, rapid changes sent only the first and final choices, and the final choice persisted after closing and reloading. The Mailpit browser test checks persistence with a second browser and verifies that guest history stays separate.

@@ -10,9 +10,9 @@ The [public AWS demo](https://chat.robhiles.com/) runs the Java provider and str
 
 Anyone can choose **Sign in with Google** or enter an email address and choose **Send code**. Enter the six-digit code in the same browser within ten minutes. Google sign-in requests an account identifier and email through OpenID Connect. Both options open the same account for an exact Gmail address. For other domains, keep using the same method to reopen your history.
 
-Signing in creates your account on first use. Your profile name, theme, and signed-in conversations follow that account across browsers. **Sign out** closes the app session and leaves your Google session alone.
+Signing in creates your account on first use. Your appearance preference and signed-in chats follow your account across browsers. Under **Account settings → Appearance**, choose **Light**, **Dark** or **System**. Changes apply immediately and save automatically. **Sign out** closes the app session and leaves your Google session alone.
 
-Guest history stays in the current browser. Choose **Account settings → Copy guest chats** to copy conversations from that browser on this site into your account. Originals remain on the device. Chats on localhost and chat.robhiles.com belong to separate sites. Sign-in never silently uploads guest history.
+Guest history stays in the current browser. Signing in keeps guest chats separate. Sign out to see them again. Chats on localhost and chat.robhiles.com belong to separate sites.
 
 Account history refreshes on return to the app. Completed, stopped, failed and interrupted turns save when the request ends. Leaving during a stream can lose the unfinished turn. If two devices edit the same chat, save a copy or reload instead of overwriting the other version. The hosted demo supports up to 500 chats and 8 MiB of saved requests per account, with up to 500 turns and 1 MiB per chat. Deletion removes the synced chat from the active database. Existing encrypted backups age out separately.
 
