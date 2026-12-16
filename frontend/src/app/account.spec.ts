@@ -20,6 +20,12 @@ const chat: Chat = {
   turns: [{ user: 'User text', reply: 'Assistant text', state: 'complete' }]
 };
 
+async function guestChats() {
+  const history = new HistoryStore();
+  await history.load();
+  return history.chats();
+}
+
 function requests() {
   const http = vi.fn<(url: string, options: RequestInit) => Promise<Response>>();
   vi.stubGlobal('fetch', http);
@@ -55,7 +61,7 @@ describe('account history', () => {
     await store.save({ ...server, version: 0 });
     expect(store.current()?.version).toBe(1);
     expect(JSON.stringify(sessionStorage)).not.toContain('Alice only');
-    expect(await new HistoryStore().copies()).toEqual([chat]);
+    expect(await guestChats()).toEqual([chat]);
 
     http.mockResolvedValueOnce(Response.json([]));
     await store.apply({ ...signed, account: bob });
@@ -97,7 +103,7 @@ describe('account history', () => {
     expect(store.unsaved()).toEqual(mine);
     expect(store.syncError()).toContain('Another device');
     expect(http).toHaveBeenCalledTimes(2);
-    expect(await new HistoryStore().copies()).toEqual([]);
+    expect(await guestChats()).toEqual([]);
 
     http.mockImplementationOnce(async (_path, options) =>
       Response.json({ ...JSON.parse(String(options.body)), version: 1, updated: 11 }));
@@ -107,21 +113,78 @@ describe('account history', () => {
     expect(JSON.parse(String(http.mock.calls[2][1].body)).version).toBe(0);
   });
 
-  it('copies guest chats only on request with new IDs and skips identical imports', async () => {
+  it('previews immediately and persists just the latest queued appearance', async () => {
     const http = requests();
     const store = new Workspace();
-    await new HistoryStore().save(chat);
     http.mockResolvedValueOnce(Response.json([]));
     await store.apply(signed);
+    await store.setTheme('dark');
     expect(http).toHaveBeenCalledTimes(1);
-    http.mockImplementationOnce(async (_path, options) =>
-      Response.json({ ...JSON.parse(String(options.body)), version: 1, updated: 11 }));
-    expect(await store.importGuest()).toBe(1);
-    expect(await store.importGuest()).toBe(0);
-    expect(store.chats()[0].id).not.toBe(chat.id);
-    expect(store.chats()[0].turns).toEqual(chat.turns);
-    expect(await new HistoryStore().copies()).toEqual([chat]);
+
+    let finish!: (response: Response) => void;
+    http.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    const save = store.setTheme('light');
+    expect(store.theme()).toBe('light');
+    expect(store.savingTheme()).toBe(true);
+    await store.setTheme('dark');
+    await store.setTheme('system');
+    expect(store.theme()).toBe('system');
     expect(http).toHaveBeenCalledTimes(2);
+
+    http.mockResolvedValueOnce(Response.json({ ...signed, account: { ...alice, theme: 'system' } }));
+    finish(Response.json({ ...signed, account: { ...alice, theme: 'light' } }));
+    await save;
+    expect(http.mock.calls.slice(1).map(([, options]) => JSON.parse(String(options.body)).theme))
+      .toEqual(['light', 'system']);
+    expect(store.account()).toEqual({ ...alice, theme: 'system' });
+    expect(store.savingTheme()).toBe(false);
+  });
+
+  it('discards a delayed appearance update and pending choices after switching accounts', async () => {
+    const http = requests();
+    const store = new Workspace();
+    http.mockResolvedValueOnce(Response.json([]));
+    await store.apply(signed);
+    let finish!: (response: Response) => void;
+    http.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    const save = store.setTheme('light');
+    await store.setTheme('system');
+    http.mockResolvedValueOnce(Response.json([]));
+    await store.apply({ ...signed, account: bob });
+    finish(Response.json({ ...signed, account: { ...alice, theme: 'light' } }));
+    await save;
+    expect(store.account()).toEqual(bob);
+    expect(store.theme()).toBe('dark');
+    expect(store.savingTheme()).toBe(false);
+    expect(http.mock.calls.filter(([url]) => url === '/api/account')).toHaveLength(1);
+  });
+
+  it('keeps the dialog open and restores the saved appearance if saving fails', async () => {
+    TestBed.configureTestingModule({ imports: [AccountDialog], providers: [Workspace] });
+    const http = requests();
+    const store = TestBed.inject(Workspace);
+    http.mockResolvedValueOnce(Response.json([]));
+    await store.apply(signed);
+    const fixture = TestBed.createComponent(AccountDialog);
+    const dialog = fixture.componentInstance;
+    dialog.step.set('profile');
+    await fixture.whenStable();
+    const panel = (fixture.nativeElement as HTMLElement).querySelector('dialog')!;
+    panel.open = true;
+    expect(panel.querySelector('input')).toBeNull();
+    expect(panel.textContent).not.toMatch(/save changes|display name|copy guest chats/i);
+    http.mockResolvedValueOnce(new Response(null, { status: 503 }));
+    await dialog.chooseTheme('light');
+    await fixture.whenStable();
+    expect(panel.open).toBe(true);
+    expect(store.theme()).toBe('dark');
+    expect(panel.querySelector('[role="alert"]')?.textContent).toContain('Couldn’t save');
+    http.mockResolvedValueOnce(Response.json({ ...signed, account: { ...alice, theme: 'light' } }));
+    await dialog.chooseTheme('light');
+    await fixture.whenStable();
+    expect(panel.querySelector('[role="alert"]')).toBeNull();
+    expect(store.theme()).toBe('light');
+    expect(panel.open).toBe(true);
   });
 
   it('ignores a previous owner’s slow response', async () => {
@@ -174,13 +237,13 @@ describe('account history', () => {
     expect(http.mock.calls[1][1].headers).toMatchObject({ 'X-CSRF-Token': 'guest' });
     http.mockResolvedValueOnce(Response.json([]));
     await store.apply(info);
-    http.mockResolvedValueOnce(Response.json(signed));
-    await store.settings('A', 'system');
+    http.mockResolvedValueOnce(Response.json({ ...signed, account: { ...alice, theme: 'system' } }));
+    await store.setTheme('system');
     expect(http.mock.calls[3][0]).toBe('/api/account');
     expect(http.mock.calls[3][1].headers).toMatchObject({
       'X-CSRF-Token': 'fresh', 'X-ModelPort-Account': alice.id
     });
-    expect(JSON.parse(String(http.mock.calls[3][1].body))).toEqual({ displayName: 'A', theme: 'system' });
+    expect(JSON.parse(String(http.mock.calls[3][1].body))).toEqual({ displayName: alice.displayName, theme: 'system' });
   });
 
   it.each([true, false])('starts Google sign-in independently of email support (%s)', async authEnabled => {

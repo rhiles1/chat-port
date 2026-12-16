@@ -17,7 +17,8 @@ async function call<T>(path: string, csrf: string, body?: object, owner?: string
   }
   const response = await fetch('/api/' + path, {
     method: body ? 'POST' : 'GET', credentials: 'same-origin', cache: 'no-store',
-    headers, signal: AbortSignal.timeout(15_000), body: body && JSON.stringify(body)
+    headers, signal: AbortSignal.timeout(15_000), body: body && JSON.stringify(body),
+    keepalive: path === 'account'
   });
   if (response.ok) {
     if (response.status === 204 || response.status === 202) return undefined as T;
@@ -63,11 +64,13 @@ export function fits(chat: Chat): boolean {
   return chat.turns.length <= 500 && bytes(JSON.stringify(payload(chat))) <= 1_048_576;
 }
 
-// This store lives only as long as the chat route. Guest transcripts never enter
-// the account collection unless the user explicitly requests a copy.
+// Guest transcripts stay in the browser, separate from the signed-in account.
 @Injectable()
 export class Workspace {
   readonly account = signal<Account | null>(null);
+  private readonly pendingTheme = signal<Account['theme'] | null>(null);
+  readonly theme = computed(() => this.pendingTheme() ?? this.account()?.theme);
+  readonly savingTheme = computed(() => this.pendingTheme() !== null);
   readonly authEnabled = signal(false);
   readonly googleEnabled = signal(false);
   readonly turnstileSiteKey = signal<string | null>(null);
@@ -103,6 +106,7 @@ export class Workspace {
     this.unsaved.set(null);
     this.canCopy.set(false);
     this.syncError.set('');
+    this.pendingTheme.set(null);
     this.account.set(null);
     this.guest.set(null);
     this.loaded.set(false);
@@ -176,8 +180,34 @@ export class Workspace {
     return destination.href;
   }
   logout() { return call<Bootstrap>('auth/logout', this.csrf, {}, this.requireOwner()); }
-  settings(displayName: string, theme: Account['theme']) {
-    return call<Bootstrap>('account', this.csrf, { displayName, theme }, this.requireOwner());
+
+  async setTheme(theme: Account['theme']): Promise<void> {
+    const account = this.account();
+    if (!account || theme === this.theme()) return;
+    const saving = this.savingTheme();
+    this.pendingTheme.set(theme);
+    if (saving) return;
+
+    // Send one request at a time. While it runs, preview only the latest choice.
+    const generation = this.generation;
+    try {
+      while (this.pendingTheme()) {
+        const choice = this.pendingTheme();
+        try {
+          const result = await call<Bootstrap>('account', this.csrf,
+            { displayName: account.displayName, theme: choice }, account.id);
+          if (generation !== this.generation) return;
+          if (result.account?.id !== account.id) throw new SessionExpired('Your session changed.');
+          this.account.set(result.account);
+        } catch (error) {
+          if (generation !== this.generation) return;
+          if (error instanceof SessionExpired || this.pendingTheme() === choice) throw error;
+        }
+        if (this.pendingTheme() === choice) return;
+      }
+    } finally {
+      if (generation === this.generation) this.pendingTheme.set(null);
+    }
   }
 
   private show(chat: Chat): void {
@@ -242,22 +272,5 @@ export class Workspace {
     if (owner !== this.owner()) return;
     this.remote.update(chats => id ? chats.filter(chat => chat.id !== id) : []);
     if (!id || this.selected() === id) this.select(null);
-  }
-
-  async importGuest(): Promise<number> {
-    const owner = this.requireOwner();
-    const local = await new HistoryStore().copies();
-    const fingerprint = (chat: Chat) => JSON.stringify([chat.title, payload(chat).turns]);
-    const existing = new Set(this.remote().map(fingerprint));
-    let count = 0;
-    for (const chat of local) {
-      if (this.owner() !== owner) throw new SessionExpired('Your session changed. Sign in again.');
-      const key = fingerprint(chat);
-      if (existing.has(key)) continue;
-      await this.upload({ ...chat, id: crypto.randomUUID(), version: 0 }, owner);
-      count++;
-      existing.add(key);
-    }
-    return count;
   }
 }

@@ -62,12 +62,6 @@ export class HistoryStore {
     }
   }
 
-  async copies(): Promise<Chat[]> {
-    const db = await this.db;
-    if (!db) throw new Error('Storage unavailable');
-    return db.getAll('chats');
-  }
-
   select(id: string | null): void {
     this.selected.set(id);
     try {

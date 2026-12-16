@@ -1,18 +1,18 @@
 import { afterNextRender, Component, ElementRef, inject, Injector, OnDestroy, output, signal, viewChild } from '@angular/core';
 import {
-  LucideArrowLeft, LucideChevronRight, LucideLogOut, LucideMonitor,
-  LucideMoon, LucideSun, LucideUpload, LucideX
+  LucideArrowLeft, LucideLogOut, LucideMonitor,
+  LucideMoon, LucideSun, LucideX
 } from '@lucide/angular';
 import { MailUnavailable, Workspace } from './account';
 import { Account, Bootstrap, ChatError, SessionExpired } from './stream';
 import { verifyBrowser } from './turnstile';
 
-type Step = 'email' | 'code' | 'profile' | 'import';
+type Step = 'email' | 'code' | 'profile';
 
 @Component({
   selector: 'mp-account-dialog',
-  imports: [LucideArrowLeft, LucideChevronRight, LucideLogOut, LucideMonitor,
-    LucideMoon, LucideSun, LucideUpload, LucideX],
+  imports: [LucideArrowLeft, LucideLogOut, LucideMonitor,
+    LucideMoon, LucideSun, LucideX],
   templateUrl: './account-dialog.html',
   styleUrl: './account-dialog.scss'
 })
@@ -24,8 +24,6 @@ export class AccountDialog implements OnDestroy {
   readonly step = signal<Step>('email');
   readonly email = signal('');
   readonly code = signal('');
-  readonly name = signal('');
-  readonly theme = signal<Account['theme']>('system');
   readonly themes = ['light', 'dark', 'system'] as const;
   readonly error = signal('');
   readonly busy = signal(false);
@@ -46,8 +44,6 @@ export class AccountDialog implements OnDestroy {
 
   open(message = ''): void {
     const account = this.history.account();
-    this.name.set(account?.displayName ?? '');
-    this.theme.set(account?.theme ?? 'system');
     this.email.set('');
     this.show(account ? 'profile' : 'email');
     this.error.set(message);
@@ -69,7 +65,6 @@ export class AccountDialog implements OnDestroy {
     if (this.isOpen()) this.ref().nativeElement.close();
     this.email.set('');
     this.code.set('');
-    this.name.set('');
     this.error.set('');
   }
 
@@ -139,27 +134,27 @@ export class AccountDialog implements OnDestroy {
     });
   }
 
-  submit(): void {
-    if (this.step() === 'email') {
-      if (this.history.authEnabled() && this.email().trim()) this.requestCode();
-      return;
-    }
-    void this.perform(async () => {
-      switch (this.step()) {
-        case 'code':
-          this.complete(await this.history.verify(this.email().trim(), this.code()));
-          break;
-        case 'profile':
-          this.complete(await this.history.settings(this.name().trim(), this.theme()));
-          break;
-        case 'import': {
-          const count = await this.history.importGuest();
-          this.close();
-          this.notice.emit(count ? (count === 1 ? 'Copied 1 chat' : 'Copied ' + count + ' chats')
-            : 'No new guest chats to copy.');
-          break;
-        }
+  async chooseTheme(theme: Account['theme']): Promise<void> {
+    this.error.set('');
+    try {
+      await this.history.setTheme(theme);
+    } catch (error) {
+      if (error instanceof SessionExpired) {
+        this.close();
+        this.expired.emit();
+        return;
       }
-    });
+      const message = 'Couldn’t save appearance. Try again.';
+      if (this.isOpen()) this.error.set(message);
+      else this.notice.emit(message);
+    }
+  }
+
+  submit(): void {
+    if (this.step() === 'email' && this.history.authEnabled() && this.email().trim()) {
+      this.requestCode();
+    } else if (this.step() === 'code') {
+      void this.perform(async () => this.complete(await this.history.verify(this.email().trim(), this.code())));
+    }
   }
 }

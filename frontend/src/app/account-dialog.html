@@ -44,16 +44,13 @@
       @case ('profile') {
         <h2 id="account-title">Account settings</h2>
         <p>{{ history.account()?.email }}</p>
-        <label>Display name
-          <input #display [value]="name()" (input)="name.set(display.value)" autocomplete="nickname"
-            placeholder="Your name" maxlength="60" data-testid="display-name" [disabled]="busy()" data-initial>
-        </label>
         <fieldset [disabled]="busy()">
           <legend>Appearance</legend>
           <div class="themes">
             @for (option of themes; track option) {
-              <button type="button" [attr.aria-pressed]="theme() === option" [attr.data-testid]="'theme-' + option"
-                (click)="theme.set(option)">
+              <button type="button" [attr.aria-pressed]="history.theme() === option"
+                [attr.data-initial]="history.theme() === option ? '' : null"
+                [attr.data-testid]="'theme-' + option" (click)="chooseTheme(option)">
                 @switch (option) {
                   @case ('light') { <svg lucideSun></svg> }
                   @case ('dark') { <svg lucideMoon></svg> }
@@ -64,28 +61,14 @@
             }
           </div>
         </fieldset>
-        <button type="submit" class="primary wide" data-testid="save-settings" [disabled]="busy()">Save changes</button>
         <div class="options">
-          <button type="button" data-testid="import-chats" (click)="show('import')" [disabled]="busy() || !!history.syncError()">
-            <svg lucideUpload></svg>Copy guest chats<svg lucideChevronRight></svg>
-          </button>
-          <button type="button" data-testid="logout" (click)="logout()" [disabled]="busy()">
+          <button type="button" data-testid="logout" (click)="logout()" [disabled]="busy() || history.savingTheme()">
             <svg lucideLogOut></svg>Sign out
           </button>
           @if (history.unsaved()) {
             <p class="danger">Signing out discards unsaved changes. Export this chat first to keep a copy.</p>
           }
         </div>
-      }
-      @case ('import') {
-        <svg lucideUpload class="badge"></svg>
-        <h2 id="account-title">Copy guest chats?</h2>
-        <p>Copy all guest chats from this browser to <strong>{{ history.account()?.email }}</strong>?</p>
-        <p>The originals stay in this browser. Identical copies are skipped.</p>
-        <button type="submit" class="primary wide" data-testid="confirm-import" [disabled]="busy()">
-          {{ busy() ? 'Copying chats…' : 'Copy to my account' }}
-        </button>
-        <button type="button" class="subtle wide" (click)="show('profile')" [disabled]="busy()" data-initial>Cancel</button>
       }
     }
     @if (history.localMail() && (step() === 'email' || step() === 'code')) {
@@ -94,7 +77,7 @@
     @if (error() && step() !== 'email') { <p role="alert" class="danger">{{ error() }}</p> }
     @if (verifying()) {
       <p class="working" role="status" data-testid="email-check">Verifying…</p>
-    } @else if (busy() && step() !== 'import') {
+    } @else if (busy()) {
       <p class="working" role="status">Please wait…</p>
     }
     <div #challenge class="challenge"></div>
