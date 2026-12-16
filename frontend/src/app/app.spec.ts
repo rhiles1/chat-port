@@ -1,9 +1,9 @@
 import 'fake-indexeddb/auto';
+import { IDBFactory } from 'fake-indexeddb';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './app';
-import { HistoryStore } from './history';
 import { ChatError, ReplyRequest } from './stream';
 import { demo, gemma } from './providers.fixture';
 
@@ -12,10 +12,11 @@ const bootstrapResponse = (provider = demo) => Response.json({
 });
 
 describe('chat workspace', () => {
-  beforeEach(async () => {
+  beforeEach(() => {
+    vi.stubGlobal('indexedDB', new IDBFactory());
+    sessionStorage.clear();
     vi.stubGlobal('fetch', vi.fn(async () => bootstrapResponse()));
     TestBed.configureTestingModule({ imports: [App], providers: [provideRouter([])] });
-    await TestBed.inject(HistoryStore).remove();
   });
   afterEach(() => {
     vi.restoreAllMocks();

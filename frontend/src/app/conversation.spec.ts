@@ -1,5 +1,6 @@
 import 'fake-indexeddb/auto';
-import { describe, expect, it, vi } from 'vitest';
+import { IDBFactory } from 'fake-indexeddb';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { context, serialize } from './conversation';
 import { Chat, HistoryStore, matches, titleFrom, Turn } from './history';
 import { demo, gemma } from './providers.fixture';
@@ -10,6 +11,13 @@ const sample: Chat = {
 };
 
 describe('browser history', () => {
+  beforeEach(() => {
+    // Angular can reuse a test worker across specs. Keep each database private to one test.
+    vi.stubGlobal('indexedDB', new IDBFactory());
+    sessionStorage.clear();
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
   it('titles the chat from the first message and searches title or text', () => {
     expect(titleFrom('  greeting  \n 🐱 ')).toBe('greeting 🐱');
     expect(titleFrom('a'.repeat(71) + '🐱a')).toBe('a'.repeat(71) + '🐱');
@@ -42,16 +50,12 @@ describe('browser history', () => {
 
   it('fails safely to memory when IndexedDB is blocked', async () => {
     vi.stubGlobal('indexedDB', undefined);
-    try {
-      const store = new HistoryStore();
-      await store.load();
-      await store.save(sample);
-      expect(store.unavailable()).toBe(true);
-      expect(store.chats()).toEqual([sample]);
-      expect(store.loaded()).toBe(true);
-    } finally {
-      vi.unstubAllGlobals();
-    }
+    const store = new HistoryStore();
+    await store.load();
+    await store.save(sample);
+    expect(store.unavailable()).toBe(true);
+    expect(store.chats()).toEqual([sample]);
+    expect(store.loaded()).toBe(true);
   });
 });
 
