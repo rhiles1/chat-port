@@ -1,0 +1,25 @@
+# Use as an overlay in a disposable project. The browser shares web's network
+# namespace so Chromium can use a real localhost secure context over plain HTTP.
+services:
+  backend-test:
+    extends:
+      file: compose.yaml
+      service: api
+    build:
+      context: ./backend
+      target: test
+    restart: "no"
+    healthcheck:
+      disable: true
+
+  frontend-test:
+    build:
+      context: ./frontend
+      target: test
+
+  browser:
+    build: ./e2e
+    network_mode: service:web
+    shm_size: 512m
+    volumes:
+      - ${MODELPORT_RESULTS:-./e2e/test-results}:/results

@@ -3,11 +3,11 @@
     "id": "G0",
     "goal": "Foundation",
     "dependsOn": [],
-    "status": "active",
+    "status": "verified",
     "role": "master",
     "evidence": "docs/progress.md#g0",
-    "lastVerifiedRevision": null,
-    "next": "Build contract fixtures and commit baseline"
+    "lastVerifiedRevision": "21134d4a358b1fdea039c677d9821eb0a2ea3a12",
+    "next": "Maintain the shared contract"
   },
   {
     "id": "G1",
@@ -15,11 +15,11 @@
     "dependsOn": [
       "G0"
     ],
-    "status": "pending",
+    "status": "verified",
     "role": "Java",
     "evidence": "docs/progress.md#g1",
-    "lastVerifiedRevision": null,
-    "next": "Implement and test API"
+    "lastVerifiedRevision": "fbc16134bb843dedf3b2dfee41b48e91be073fa4",
+    "next": "Recheck on code or configuration changes"
   },
   {
     "id": "G2",
@@ -27,11 +27,11 @@
     "dependsOn": [
       "G0"
     ],
-    "status": "pending",
+    "status": "verified",
     "role": "Angular",
     "evidence": "docs/progress.md#g2",
-    "lastVerifiedRevision": null,
-    "next": "Build and test workspace"
+    "lastVerifiedRevision": "fbc16134bb843dedf3b2dfee41b48e91be073fa4",
+    "next": "Recheck on code or configuration changes"
   },
   {
     "id": "G3",
@@ -39,11 +39,11 @@
     "dependsOn": [
       "G0"
     ],
-    "status": "pending",
+    "status": "verified",
     "role": "infrastructure",
     "evidence": "docs/progress.md#g3",
-    "lastVerifiedRevision": null,
-    "next": "Validate Compose and health"
+    "lastVerifiedRevision": "fbc16134bb843dedf3b2dfee41b48e91be073fa4",
+    "next": "Recheck on code or configuration changes"
   },
   {
     "id": "G4",
@@ -53,11 +53,11 @@
       "G2",
       "G3"
     ],
-    "status": "pending",
+    "status": "verified",
     "role": "master",
     "evidence": "docs/progress.md#g4",
-    "lastVerifiedRevision": null,
-    "next": "Exercise real streams and recovery"
+    "lastVerifiedRevision": "fbc16134bb843dedf3b2dfee41b48e91be073fa4",
+    "next": "Recheck on code or configuration changes"
   },
   {
     "id": "G5",
@@ -65,10 +65,10 @@
     "dependsOn": [
       "G4"
     ],
-    "status": "pending",
+    "status": "verified",
     "role": "master",
     "evidence": "docs/progress.md#g5",
-    "lastVerifiedRevision": null,
-    "next": "Review and verify normal stack"
+    "lastVerifiedRevision": "fbc16134bb843dedf3b2dfee41b48e91be073fa4",
+    "next": "Leave the normal stack running. No further implementation in this phase."
   }
 ]
