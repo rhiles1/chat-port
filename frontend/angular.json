@@ -23,7 +23,7 @@
               }
             ],
             "styles": [
-              "@fontsource-variable/dm-sans/index.css",
+              "@fontsource-variable/open-sans/index.css",
               "src/styles.scss"
             ]
           },

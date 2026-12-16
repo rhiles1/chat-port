@@ -13,8 +13,15 @@ test.beforeAll(() => mkdir(results, { recursive: true }));
 test.afterAll(() => writeFile(results + '/requests.json', JSON.stringify(requests, null, 2)));
 
 test.beforeEach(async ({ page }) => {
+  const bootstrap = page.waitForResponse('**/api/bootstrap');
   await page.goto('/');
+  const { model, available } = await (await bootstrap).json();
+  expect(model).toBe('demo');
+  expect(available).toBe(true);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('How can I help you?');
   await expect(id(page, 'composer')).toBeVisible();
+  await expect(id(page, 'composer')).toHaveAttribute('placeholder', 'Ask anything');
+  await expect(page.locator('main')).not.toContainText(/\bdemo\b|fixed response|enter to send/i);
 });
 
 // Capture actual changes to the displayed answer without wrapping fetch or
@@ -99,7 +106,6 @@ test('two live replies, copy, local history, search, exports and deletion', asyn
   page.on('request', request => {
     if (isStream(request)) streams.push(request.postDataJSON());
   });
-  await expect(page.locator('body')).toContainText('Demo · Fixed response');
   await snapshot(page, 'desktop-empty');
   await complete(page, probe, 'enter');
   await expect(id(page, 'conversation')).toContainText(probe);

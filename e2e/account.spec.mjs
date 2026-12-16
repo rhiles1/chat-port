@@ -28,6 +28,7 @@ async function messageIds(email) {
 
 async function signIn(page, email) {
   const previous = new Set(await messageIds(email));
+  await expect(ui(page, 'sign-in')).toHaveText('Sign in');
   await ui(page, 'sign-in').click();
   await ui(page, 'email').fill(email);
   const [requested] = await Promise.all([
@@ -53,6 +54,7 @@ async function signIn(page, email) {
   expect(loaded.status()).toBe(200);
   await expect(ui(page, 'account-dialog')).toBeHidden();
   await expect(ui(page, 'settings')).toContainText(email);
+  await expect(page.locator('aside')).not.toContainText(/synced to account|on this device/i);
   await expect(ui(page, 'sync-error')).toHaveCount(0);
 }
 

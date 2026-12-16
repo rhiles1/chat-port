@@ -7,7 +7,7 @@
 
 <article role="main">
   <h1>Privacy notice</h1>
-  <p class="intro">You can use the public ModelPort demo as a guest. Signing in is optional and lets you sync chats across devices.</p>
+  <p class="intro">You can chat as a guest or sign in with Google or email.</p>
 
   <h2>Messages and history</h2>
   <p>When you send a message, the browser sends it and recent conversation context to the ModelPort server.
@@ -24,7 +24,8 @@
   <p>When you choose Sign in with Google, ModelPort uses OpenID Connect to request only
     <code>openid</code> and <code>email</code>. Google shares an account identifier and verified email address.
     ModelPort uses these to create or find your account and sign you in. Your Google password stays with Google.</p>
-  <p>Invited email addresses can also receive a one-time code. ModelPort uses your email address to deliver and verify the code.</p>
+  <p>If you sign in by email, ModelPort uses your address to send a one-time code and identify your account after you verify it.
+    Both methods open the same account for an exact Gmail address. For other addresses, each method keeps a separate history.</p>
 
   <h2>Sessions and service providers</h2>
   <p>Cookies maintain your session and help protect requests. Guest sessions last 30 minutes and account sessions last 24 hours.

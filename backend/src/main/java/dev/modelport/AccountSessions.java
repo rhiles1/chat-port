@@ -6,6 +6,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Duration;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.HttpHeaders;
@@ -47,14 +48,9 @@ final class AccountSessions implements AuthenticationManager {
     public Authentication authenticate(Authentication authentication) {
         String ref = redis.opsForValue().get(key((String) authentication.getCredentials()));
         if (ref == null) throw new BadCredentialsException("Expired session");
-        var account = db.sql("SELECT id, email, display_name, theme, google_sub FROM app_users WHERE id = ?")
-                .param(UUID.fromString(ref)).query((row, n) -> {
-                    var user = account(row, n);
-                    if (row.getString("google_sub") == null && !delivery.allowed(user.email())) {
-                        throw new BadCredentialsException("Invalid session");
-                    }
-                    return user;
-                }).optional()
+        var account = db.sql("""
+                SELECT id, coalesce(email, google_email) AS email, display_name, theme FROM app_users WHERE id = ?
+                """).param(UUID.fromString(ref)).query(AccountSessions::account).optional()
                 .orElseThrow(() -> new BadCredentialsException("Invalid session"));
         return identity(account);
     }
@@ -64,15 +60,19 @@ final class AccountSessions implements AuthenticationManager {
     }
 
     void signIn(HttpServletRequest request, HttpServletResponse response, String email) {
-        if (!delivery.allowed(email)) throw AccountIdentity.signInRequired();
-        var account = db.sql("""
+        if (!delivery.enabled()) throw AccountIdentity.signInRequired();
+        establish(request, response, mailboxAccount(email));
+    }
+
+    AccountIdentity mailboxAccount(String email) {
+        // A third-party email claim from Google lives in a separate namespace.
+        return db.sql("""
                 INSERT INTO app_users (id, email) VALUES (?, ?)
                 ON CONFLICT (email) DO UPDATE SET last_login_at = clock_timestamp()
                 WHERE app_users.google_sub IS NULL OR app_users.email LIKE '%@gmail.com'
                 RETURNING id, email, display_name, theme
                 """).params(UUID.randomUUID(), email).query(AccountSessions::account).optional()
                 .orElseThrow(AccountIdentity::signInRequired);
-        establish(request, response, account);
     }
 
     void signInGoogle(HttpServletRequest request, HttpServletResponse response, GoogleLogin.Result result) {
@@ -83,19 +83,32 @@ final class AccountSessions implements AuthenticationManager {
         establish(request, response, account);
     }
 
-    AccountIdentity googleAccount(GoogleOidc.User user) {
-        // Subject is the identity. A changed email claim cannot redirect a
-        // returning user to someone else's account or alter their login address.
-        var known = db.sql("""
+    private Optional<AccountIdentity> bySubject(String subject) {
+        return db.sql("""
                 UPDATE app_users SET last_login_at = clock_timestamp() WHERE google_sub = ?
-                RETURNING id, email, display_name, theme
-                """).param(user.subject()).query(AccountSessions::account).optional();
+                RETURNING id, coalesce(email, google_email) AS email, display_name, theme
+                """).param(subject).query(AccountSessions::account).optional();
+    }
+
+    AccountIdentity googleAccount(GoogleOidc.User user) {
+        // A changed email claim cannot redirect a returning subject to someone
+        // else's account or alter the original login address.
+        var known = bySubject(user.subject());
         if (known.isPresent()) return known.get();
 
-        if (delivery.allowed(user.email())) {
-            // Only an exact Google-authoritative owner Gmail address can link
-            // a pre-existing email account. Never reassign an already linked row.
-            if (!user.email().endsWith("@gmail.com")) throw AccountIdentity.signInRequired();
+        boolean gmail = user.email().endsWith("@gmail.com");
+        var created = db.sql(gmail ? """
+                INSERT INTO app_users (id, email, google_sub) VALUES (?, ?, ?)
+                ON CONFLICT DO NOTHING RETURNING id, email, display_name, theme
+                """ : """
+                INSERT INTO app_users (id, google_email, google_sub) VALUES (?, ?, ?)
+                ON CONFLICT DO NOTHING RETURNING id, google_email AS email, display_name, theme
+                """).params(UUID.randomUUID(), user.email(), user.subject())
+                .query(AccountSessions::account).optional();
+        if (created.isPresent()) return created.get();
+
+        if (gmail) {
+            // Google is authoritative only for the exact verified Gmail address.
             var linked = db.sql("""
                     UPDATE app_users SET google_sub = ?, last_login_at = clock_timestamp()
                     WHERE email = ? AND google_sub IS NULL
@@ -103,11 +116,8 @@ final class AccountSessions implements AuthenticationManager {
                     """).params(user.subject(), user.email()).query(AccountSessions::account).optional();
             if (linked.isPresent()) return linked.get();
         }
-        return db.sql("""
-                INSERT INTO app_users (id, email, google_sub) VALUES (?, ?, ?)
-                ON CONFLICT DO NOTHING RETURNING id, email, display_name, theme
-                """).params(UUID.randomUUID(), user.email(), user.subject())
-                .query(AccountSessions::account).optional().orElseThrow(AccountIdentity::signInRequired);
+        // A concurrent sign-in for this same subject may have won the insert.
+        return bySubject(user.subject()).orElseThrow(AccountIdentity::signInRequired);
     }
 
     private void establish(HttpServletRequest request, HttpServletResponse response, AccountIdentity account) {
@@ -143,7 +153,7 @@ final class AccountSessions implements AuthenticationManager {
         }
         var account = db.sql("""
                 UPDATE app_users SET display_name = ?, theme = ?, updated_at = clock_timestamp()
-                WHERE id = ? RETURNING id, email, display_name, theme
+                WHERE id = ? RETURNING id, coalesce(email, google_email) AS email, display_name, theme
                 """).params(displayName.strip(), theme, AccountIdentity.requireId()).query(AccountSessions::account).single();
         SecurityContextHolder.getContext().setAuthentication(identity(account));
     }

@@ -7,15 +7,6 @@ locals {
 }
 variable "ami" { type = string }
 variable "subject" { type = string }
-variable "mail_recipient" {
-  description = "Single verified SES recipient for the invited email sign-in option"
-  type        = string
-  sensitive   = true
-  validation {
-    condition     = can(regex("^[a-z0-9._+-]+@[a-z0-9.-]+[.][a-z]+$", var.mail_recipient))
-    error_message = "A single lowercase address is required."
-  }
-}
 data "aws_subnet" "public" {
   default_for_az    = true
   availability_zone = "us-east-2a"
@@ -76,18 +67,14 @@ resource "aws_iam_role_policy" "host" {
   name = "ModelPortRuntime"
   policy = jsonencode({ Version = "2012-10-17", Statement = [
     { Effect = "Allow", Action = ["ssm:UpdateInstanceInformation", "ssmmessages:CreateControlChannel", "ssmmessages:CreateDataChannel", "ssmmessages:OpenControlChannel", "ssmmessages:OpenDataChannel", "ecr:GetAuthorizationToken"], Resource = "*" },
-    { Effect = "Allow", Action = ["ssm:GetParameter"], Resource = [for key in ["tunnel-token", "turnstile-secret", "turnstile-sitekey", "accounts", "google"] : "arn:aws:ssm:us-east-2:${local.account}:parameter/modelport/${key}"] },
+    { Effect = "Allow", Action = ["ssm:GetParameter"], Resource = [for key in ["tunnel-token", "turnstile-secret", "turnstile-sitekey", "google"] : "arn:aws:ssm:us-east-2:${local.account}:parameter/modelport/${key}"] },
     {
-      # SES in the sandbox authorizes both the domain and verified destination identity.
-      # Both resources remain subject to the same exact sender/recipient conditions.
-      Effect = "Allow", Action = ["ses:SendEmail"], Resource = [
-        "arn:aws:ses:us-east-2:${local.account}:identity/auth.robhiles.com",
-        "arn:aws:ses:us-east-2:${local.account}:identity/${var.mail_recipient}"
-      ],
+      # In SES production only the sending domain needs a verified identity.
+      Effect   = "Allow", Action = ["ses:SendEmail"],
+      Resource = "arn:aws:ses:us-east-2:${local.account}:identity/auth.robhiles.com",
       Condition = {
-        StringEquals                = { "ses:FromAddress" = "signin@auth.robhiles.com" },
-        "ForAllValues:StringEquals" = { "ses:Recipients" = [var.mail_recipient] },
-        Null                        = { "ses:Recipients" = "false" }
+        StringEquals = { "ses:FromAddress" = "signin@auth.robhiles.com" },
+        Null         = { "ses:Recipients" = "false" }
       }
     },
     { Effect = "Allow", Action = ["ecr:GetDownloadUrlForLayer", "ecr:BatchGetImage", "ecr:BatchCheckLayerAvailability"], Resource = local.repos },

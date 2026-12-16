@@ -23,9 +23,8 @@ services:
     image: ${API_IMAGE:?Set API_IMAGE to the API release image}
     build: !reset null
     restart: unless-stopped
-    env_file:
-      - /etc/modelport/accounts.env
     environment:
+      MODELPORT_MAIL_ENABLED: "true"
       MODELPORT_MODEL: demo
       SPRING_CONFIG_IMPORT: configtree:/run/modelport/,configtree:/run/google/
       MODELPORT_TURNSTILE_SITEKEY: ${MODELPORT_TURNSTILE_SITEKEY:?Missing Turnstile site key}

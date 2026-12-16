@@ -24,7 +24,10 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
 import java.util.concurrent.Flow;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -37,6 +40,7 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
@@ -176,23 +180,104 @@ class GoogleLoginTest {
     }
 
     @Test
-    void onlyAuthoritativeOwnerGmailLinksAndSubjectAlwaysWinsOverEmail() {
+    void onlyVerifiedGmailLinksAndSubjectAlwaysWinsOverEmail() {
         String gmail = UUID.randomUUID() + "@gmail.com";
         UUID owner = create(gmail);
         create(email);
-        when(mail.allowed(gmail)).thenReturn(true);
-        when(mail.allowed(email)).thenReturn(true);
-        assertThatThrownBy(() -> sessions.googleAccount(new GoogleOidc.User(subject, email))).isInstanceOf(ApiError.class);
         assertThat(sessions.googleAccount(new GoogleOidc.User(subject, gmail)).id()).isEqualTo(owner);
+        assertThat(sessions.mailboxAccount(gmail).id()).isEqualTo(owner);
         var returning = sessions.googleAccount(new GoogleOidc.User(subject, email));
         assertThat(returning.id()).isEqualTo(owner);
         assertThat(returning.email()).isEqualTo(gmail);
         assertThatThrownBy(() -> sessions.googleAccount(new GoogleOidc.User(UUID.randomUUID().toString(), gmail)))
                 .isInstanceOf(ApiError.class);
         String other = UUID.randomUUID() + "@gmail.com";
-        create(other);
-        assertThatThrownBy(() -> sessions.googleAccount(new GoogleOidc.User(UUID.randomUUID().toString(), other)))
-                .isInstanceOf(ApiError.class);
+        var first = sessions.googleAccount(new GoogleOidc.User(UUID.randomUUID().toString(), other));
+        assertThat(sessions.mailboxAccount(other)).isEqualTo(first);
+    }
+
+    @Test
+    void independentNonGmailIdentitiesKeepTheirOwnAccountsInEitherOrder() {
+        for (boolean googleFirst : new boolean[]{true, false}) {
+            String address = UUID.randomUUID() + "@outlook.com";
+            var user = new GoogleOidc.User(UUID.randomUUID().toString(), address);
+            var first = googleFirst ? sessions.googleAccount(user) : sessions.mailboxAccount(address);
+            var second = googleFirst ? sessions.mailboxAccount(address) : sessions.googleAccount(user);
+            assertThat(first.id()).isNotEqualTo(second.id());
+            assertThat(first.email()).isEqualTo(address);
+            assertThat(second.email()).isEqualTo(address);
+            assertThat(sessions.mailboxAccount(address)).isEqualTo(googleFirst ? second : first);
+            assertThat(sessions.googleAccount(user)).isEqualTo(googleFirst ? first : second);
+            assertThatThrownBy(() -> sessions.googleAccount(new GoogleOidc.User(UUID.randomUUID().toString(), address)))
+                    .isInstanceOf(ApiError.class);
+        }
+    }
+
+    @Test
+    void deletingOneIdentityLeavesTheOtherIntactAndNeverTransfersAProfileOrSession() {
+        when(mail.enabled()).thenReturn(true);
+        for (boolean googleFirst : new boolean[]{true, false}) {
+            String address = UUID.randomUUID() + "@outlook.com";
+            var user = new GoogleOidc.User(UUID.randomUUID().toString(), address);
+            var deleted = new MockHttpServletResponse();
+            if (googleFirst) sessions.signInGoogle(post(), deleted, new GoogleLogin.Result(user, "", ""));
+            else sessions.signIn(post(), deleted, address);
+            var first = AccountIdentity.requireId();
+            sessions.update("Former profile", "dark");
+            var token = UsernamePasswordAuthenticationToken.unauthenticated("session",
+                    deleted.getCookie(AccountSessions.COOKIE).getValue());
+            var signedIn = (AccountIdentity) sessions.authenticate(token).getPrincipal();
+            assertThat(signedIn.email()).isEqualTo(address);
+            assertThat(signedIn.displayName()).isEqualTo("Former profile");
+            var survivor = googleFirst ? sessions.mailboxAccount(address) : sessions.googleAccount(user);
+            assertThat(survivor.id()).isNotEqualTo(first);
+            assertThat(db.sql("DELETE FROM app_users WHERE id = ?").param(first).update()).isOne();
+            var returning = googleFirst ? sessions.mailboxAccount(address) : sessions.googleAccount(user);
+            assertThat(returning).isEqualTo(survivor);
+            var replacement = googleFirst ? sessions.googleAccount(user) : sessions.mailboxAccount(address);
+            assertThat(replacement.id()).isNotIn(first, survivor.id());
+            assertThat(replacement.displayName()).isEmpty();
+            assertThat(returning.displayName()).isEmpty();
+            assertThatThrownBy(() -> sessions.authenticate(token)).isInstanceOf(BadCredentialsException.class);
+        }
+    }
+
+    @Test
+    void concurrentFirstSignInsConvergeOnOneAccountPerIdentity() throws Exception {
+        try (var tasks = Executors.newVirtualThreadPerTaskExecutor()) {
+            for (String domain : new String[]{"@gmail.com", "@outlook.com"}) {
+                String address = UUID.randomUUID() + domain;
+                var user = new GoogleOidc.User(UUID.randomUUID().toString(), address);
+                var start = new CyclicBarrier(4);
+                var results = new java.util.ArrayList<java.util.concurrent.Future<AccountIdentity>>();
+                for (int i = 0; i < 4; i++) {
+                    boolean viaGoogle = i % 2 == 0;
+                    results.add(tasks.submit(() -> {
+                        start.await(5, TimeUnit.SECONDS);
+                        return viaGoogle ? sessions.googleAccount(user) : sessions.mailboxAccount(address);
+                    }));
+                }
+                var google = results.get(0).get(10, TimeUnit.SECONDS);
+                var mailbox = results.get(1).get(10, TimeUnit.SECONDS);
+                assertThat(results.get(2).get(10, TimeUnit.SECONDS)).isEqualTo(google);
+                assertThat(results.get(3).get(10, TimeUnit.SECONDS)).isEqualTo(mailbox);
+                assertThat(google.id().equals(mailbox.id())).isEqualTo(domain.equals("@gmail.com"));
+                int count = db.sql("SELECT count(*) FROM app_users WHERE email = ? OR google_email = ?")
+                        .params(address, address).query(Integer.class).single();
+                assertThat(count).isEqualTo(domain.equals("@gmail.com") ? 1 : 2);
+            }
+        }
+    }
+
+    @Test
+    void hostedMailFlagIsIgnoredLocallyAndMailpitIsLocalOnly() {
+        var local = new ChatOrigin("");
+        assertThat(new LoginDelivery(local, true, "").enabled()).isFalse();
+        assertThat(new LoginDelivery(local, false, "http://mailpit:8025").enabled()).isTrue();
+        assertThat(new LoginDelivery(origin, true, "").enabled()).isTrue();
+        assertThat(new LoginDelivery(origin, false, "").enabled()).isFalse();
+        assertThatThrownBy(() -> new LoginDelivery(origin, true, "http://mailpit:8025"))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test

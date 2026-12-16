@@ -4,6 +4,7 @@ import { Chat, HistoryStore } from './history';
 import { Account, Bootstrap, ChatError, SessionExpired } from './stream';
 
 export class VersionConflict extends ChatError {}
+export class MailUnavailable extends ChatError {}
 class StorageLimit extends ChatError {}
 
 async function call<T>(path: string, csrf: string, body?: object, owner?: string, token?: string): Promise<T> {
@@ -22,12 +23,15 @@ async function call<T>(path: string, csrf: string, body?: object, owner?: string
     if (response.status === 204 || response.status === 202) return undefined as T;
     return response.json();
   }
-  if (response.status === 429) throw new ChatError('Too many attempts. Wait a minute and try again.');
+  if (response.status === 429) throw new ChatError('Too many attempts. Please wait and try again.');
   if (path === 'auth/verify' && [400, 401, 403].includes(response.status)) {
-    throw new ChatError('That code is invalid or expired. Check your email or request a new code.');
+    throw new ChatError('Invalid or expired code. Try again or request a new code.');
   }
-  if (path === 'auth/request' && response.status === 403) {
+  if (path === 'auth/request' && [403, 503].includes(response.status)) {
     const error = await response.json().catch(() => null);
+    if (error?.code === 'mail_unavailable') {
+      throw new MailUnavailable('Email is unavailable. Try again later.');
+    }
     if (error?.code === 'verification_failed') {
       throw new ChatError('Browser verification failed. Try sending the code again.');
     }

@@ -191,8 +191,14 @@ describe('account history', () => {
     const fixture = TestBed.createComponent(AccountDialog);
     await fixture.whenStable();
     const ui = fixture.nativeElement as HTMLElement;
+    expect(ui.querySelector('h2')?.textContent).toBe('Sign in');
+    expect(ui.textContent).not.toMatch(/invite|guest|sync chats|cloudflare/i);
     expect(ui.querySelector('[data-testid="google-sign-in"] img')?.getAttribute('alt')).toBe('Sign in with Google');
     expect(!!ui.querySelector('[data-testid="request-code"]')).toBe(authEnabled);
+    if (authEnabled) {
+      expect(ui.querySelector('.divider')?.textContent).toBe('or');
+      expect(ui.querySelector('[data-testid="email"]')?.getAttribute('placeholder')).toBe('Email address');
+    }
     expect(ui.querySelector('[href="/privacy"]')).toBeTruthy();
     const url = 'https://accounts.google.com/o/oauth2/v2/auth?client_id=test';
     http.mockResolvedValueOnce(Response.json({ url }));
@@ -255,6 +261,44 @@ describe('account history', () => {
     await store.verify(alice.email, '012345');
     expect(http.mock.calls[2][1].headers).not.toHaveProperty('X-Turnstile-Token');
   });
+
+  it.each([
+    { status: 503, code: 'mail_unavailable', googleEnabled: true, message: 'Email is unavailable. Try again or sign in with Google.' },
+    { status: 503, code: 'mail_unavailable', googleEnabled: false, message: 'Email is unavailable. Try again later.' },
+    { status: 429, code: 'rate_limited', googleEnabled: true, message: 'Too many attempts. Please wait and try again.' }
+  ])('preserves the address after $status with Google=$googleEnabled and waits for retry',
+    async ({ status, code, googleEnabled, message }) => {
+      TestBed.configureTestingModule({ imports: [AccountDialog], providers: [Workspace] });
+      const http = requests();
+      const store = TestBed.inject(Workspace);
+      await store.apply({ ...guest, googleEnabled });
+      const fixture = TestBed.createComponent(AccountDialog);
+      await fixture.whenStable();
+      const dialog = fixture.componentInstance;
+      const panel = (fixture.nativeElement as HTMLElement).querySelector('dialog')!;
+      panel.open = true;
+      dialog.email.set(alice.email);
+      http.mockResolvedValueOnce(Response.json({ code }, { status }));
+      dialog.submit();
+      await vi.waitFor(() => expect(dialog.busy()).toBe(false));
+      await fixture.whenStable();
+      expect(dialog.step()).toBe('email');
+      expect(panel.querySelector('[role="alert"]')?.textContent).toBe(message);
+      expect(panel.querySelector<HTMLInputElement>('[data-testid="email"]')?.value).toBe(alice.email);
+      expect(panel.querySelector<HTMLButtonElement>('[data-testid="request-code"]')?.disabled).toBe(false);
+      expect(http).toHaveBeenCalledTimes(1);
+
+      http.mockResolvedValueOnce(new Response(null, { status: 202 }));
+      dialog.submit();
+      await vi.waitFor(() => expect(dialog.busy()).toBe(false));
+      await fixture.whenStable();
+      expect(dialog.step()).toBe('code');
+      expect(panel.querySelector('[role="alert"]')).toBeNull();
+      expect(panel.textContent).toContain('10 minutes');
+      expect(panel.textContent).not.toMatch(/invit/i);
+      expect(panel.querySelector('[data-testid="code"]')?.getAttribute('aria-label')).toBe('Verification code');
+      expect(http).toHaveBeenCalledTimes(2);
+    });
 
   it('keeps an email challenge failure recoverable without automatically requesting another code', async () => {
     const http = requests();

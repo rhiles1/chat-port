@@ -193,7 +193,7 @@
     "role": "master",
     "evidence": "docs/progress.md#a2",
     "lastVerifiedRevision": "b8627de1b5b7ebdc8546483cfad6384cea309d29",
-    "next": "Keep SES restricted to the verified recipient while the project is in the sandbox."
+    "next": "Monitor sender health and check backups after changes to sign-in."
   },
   {
     "id": "A3",
@@ -204,5 +204,15 @@
     "evidence": "docs/progress.md#a3",
     "lastVerifiedRevision": "54d09c0abeea23c89e38765c59ec39e621f76b0c",
     "next": "Check the hosted callback, private history and guest flow after each auth release."
+  },
+  {
+    "id": "A4",
+    "goal": "Open email sign-in and simplify chat on desktop and mobile",
+    "dependsOn": ["A3"],
+    "status": "verified",
+    "role": "master",
+    "evidence": "docs/progress.md#a4",
+    "lastVerifiedRevision": "0a2eff333b5b033913018e40ff99ed972c3ac50b",
+    "next": "Confirm a sign-in request through the hosted site and check SES delivery metrics."
   }
 ]

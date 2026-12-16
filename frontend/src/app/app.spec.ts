@@ -33,7 +33,7 @@ describe('chat workspace', () => {
     await vi.waitFor(() => expect(app.history.loaded()).toBe(true));
     await fixture.whenStable();
     const ui = fixture.nativeElement as HTMLElement;
-    expect(ui.textContent).toContain('Gemma 3 12B · Local');
+    expect(ui.querySelector('[data-testid="provider"]')?.textContent?.trim()).toBe('Gemma 3 12B');
     expect(ui.querySelector('[data-testid="unavailable"]')).toBeTruthy();
     app.draft.set('🐱'.repeat(1751));
     expect(app.sendable()).toBe(false);
@@ -60,7 +60,9 @@ describe('chat workspace', () => {
     const ui = fixture.nativeElement as HTMLElement;
     const send = ui.querySelector<HTMLButtonElement>('[data-testid="send"]')!;
     const input = ui.querySelector('textarea')!;
-    expect(ui.textContent).toContain('Demo · Fixed response');
+    expect(ui.querySelector('h1')?.textContent).toBe('How can I help you?');
+    expect(input.placeholder).toBe('Ask anything');
+    expect(ui.textContent).not.toMatch(/demo|fixed response|on this device|guest chats/i);
     expect(send.disabled).toBe(true);
     input.value = 'text';
     input.dispatchEvent(new Event('input'));

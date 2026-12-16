@@ -5,9 +5,14 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
@@ -37,11 +42,10 @@ class AccountApiTest {
     @BeforeEach
     void setup() {
         when(delivery.enabled()).thenReturn(true);
-        when(delivery.allowed(address)).thenReturn(true);
         doAnswer(invocation -> {
             outbox.add(invocation.getArgument(1));
             return null;
-        }).when(delivery).send(eq(address), anyString());
+        }).when(delivery).send(anyString(), anyString());
     }
 
     @Test
@@ -65,7 +69,10 @@ class AccountApiTest {
                 .isEqualTo(202);
         String code = outbox.poll(3, TimeUnit.SECONDS);
         assertThat(code != null && code.matches("[0-9]{6}")).isTrue();
-        assertThat(other.post("auth/request", Map.of("email", address)).statusCode()).isEqualTo(202);
+        var limited = other.post("auth/request", Map.of("email", address));
+        assertThat(limited.statusCode()).isEqualTo(429);
+        assertThat(JSON.readTree(limited.body()).path("code").asString()).isEqualTo("rate_limited");
+        assertThat(Integer.parseInt(limited.headers().firstValue("Retry-After").orElseThrow())).isBetween(1, 60);
         assertThat(other.verifyCode(code).statusCode()).isEqualTo(401);
         var replay = new Browser();
         replay.cookies.putAll(owner.cookies);
@@ -132,7 +139,9 @@ class AccountApiTest {
         assertThat(browser.post("auth/request", Map.of("email", address)).statusCode()).isEqualTo(403);
         browser.originHeader = browser.origin;
         assertThat(browser.post("auth/request", Map.of("email", "not an email")).statusCode()).isEqualTo(400);
-        assertThat(browser.post("auth/request", Map.of("email", "blocked@example.test")).statusCode()).isEqualTo(202);
+        assertThat(browser.post("auth/request", Map.of("email", "bad..dots@example.test")).statusCode()).isEqualTo(400);
+        assertThat(browser.post("auth/request", Map.of("email", "bad\n@example.test")).statusCode()).isEqualTo(400);
+        verify(delivery, never()).send(anyString(), anyString());
         assertThat(browser.post("auth/request", Map.of("email", address)).statusCode()).isEqualTo(202);
         var code = outbox.poll(3, TimeUnit.SECONDS);
         assertThat(code != null).isTrue();
@@ -140,6 +149,104 @@ class AccountApiTest {
         for (int i = 0; i < 5; i++) assertThat(browser.verifyCode(wrong).statusCode()).isEqualTo(401);
         assertThat(browser.verifyCode(code).statusCode()).isEqualTo(401);
         assertThat(browser.bootstrap().path("account").isNull()).isTrue();
+    }
+
+    @Test
+    void independentBrowsersKeepTheirPendingCodesAndReturnToTheSameMailbox() throws Exception {
+        var first = new Browser();
+        var second = new Browser();
+        var before = redis.keys("mp:resend:*");
+        assertThat(first.post("auth/request", Map.of("email", address)).statusCode()).isEqualTo(202);
+        String firstCode = outbox.remove();
+        expireCooldown(before);
+        assertThat(second.post("auth/request", Map.of("email", address)).statusCode()).isEqualTo(202);
+        String secondCode = outbox.remove();
+        var firstLogin = first.verifyCode(firstCode);
+        assertThat(firstLogin.statusCode()).isEqualTo(200);
+        var secondLogin = second.verifyCode(secondCode);
+        assertThat(secondLogin.statusCode()).isEqualTo(200);
+        assertThat(JSON.readTree(firstLogin.body()).at("/account/id").asString())
+                .isEqualTo(JSON.readTree(secondLogin.body()).at("/account/id").asString());
+    }
+
+    @Test
+    void distinctPublicAddressesSignInOnlyAfterVerification() throws Exception {
+        var ids = new java.util.HashSet<String>();
+        for (String domain : new String[]{"@gmail.com", "@outlook.com", "@proton.me"}) {
+            String email = UUID.randomUUID() + "+fixture" + domain;
+            var browser = new Browser();
+            var accepted = browser.post("auth/request", Map.of("email", email));
+            assertThat(accepted.statusCode()).isEqualTo(202);
+            assertThat(accepted.body()).isEmpty();
+            assertThat(browser.bootstrap().path("account").isNull()).isTrue();
+            String code = outbox.remove();
+            verify(delivery).send(email, code);
+            var login = browser.post("auth/verify", Map.of("email", email, "code", code));
+            assertThat(login.statusCode()).isEqualTo(200);
+            var account = browser.bootstrap().path("account");
+            assertThat(account.path("email").asString()).isEqualTo(email);
+            ids.add(account.path("id").asString());
+        }
+        assertThat(ids).hasSize(3);
+    }
+
+    @Test
+    void failedSenderNeverCreatesAChallengeOrLeaksAnAddressAndStillConsumesRateLimits() throws Exception {
+        var browser = new Browser();
+        var before = redis.keys("mp:otp:*");
+        doThrow(ApiError.mailUnavailable()).when(delivery).send(eq(address), anyString());
+        var rejected = browser.post("auth/request", Map.of("email", address));
+        assertThat(rejected.statusCode()).isEqualTo(503);
+        assertThat(rejected.body()).contains("mail_unavailable").doesNotContain(address);
+        assertThat(redis.keys("mp:otp:*")).isSubsetOf(before);
+        assertThat(browser.post("auth/request", Map.of("email", address)).statusCode()).isEqualTo(429);
+        verify(delivery, times(1)).send(anyString(), anyString());
+    }
+
+    @Test
+    void addressLimitSurvivesCooldownExpiryAndChangingBrowsers() throws Exception {
+        var before = redis.keys("mp:resend:*");
+        for (int i = 0; i < 5; i++) {
+            assertThat(new Browser().post("auth/request", Map.of("email", address)).statusCode()).isEqualTo(202);
+            expireCooldown(before);
+        }
+        var limited = new Browser().post("auth/request", Map.of("email", address));
+        assertThat(limited.statusCode()).isEqualTo(429);
+        assertThat(Integer.parseInt(limited.headers().firstValue("Retry-After").orElseThrow())).isBetween(61, 900);
+        assertThat(outbox).hasSize(5);
+    }
+
+    private void expireCooldown(Set<String> before) {
+        var keys = redis.keys("mp:resend:*");
+        keys.removeAll(before);
+        assertThat(keys).hasSize(1);
+        redis.expire(keys.iterator().next(), Duration.ZERO);
+    }
+
+    @Test
+    void concurrentSendsAreBoundedAndSuccessWaitsForAcknowledgement() throws Exception {
+        var busy = new CountDownLatch(4);
+        var release = new CountDownLatch(1);
+        doAnswer(invocation -> {
+            busy.countDown();
+            if (!release.await(8, TimeUnit.SECONDS)) throw ApiError.mailUnavailable();
+            return null;
+        }).when(delivery).send(anyString(), anyString());
+        try (var tasks = Executors.newVirtualThreadPerTaskExecutor()) {
+            var requests = new ArrayList<Future<HttpResponse<String>>>();
+            try {
+                for (int i = 0; i < 4; i++) {
+                    requests.add(tasks.submit(() -> new Browser().post("auth/request",
+                            Map.of("email", UUID.randomUUID() + "@example.test"))));
+                }
+                assertThat(busy.await(5, TimeUnit.SECONDS)).isTrue();
+                assertThat(new Browser().post("auth/request", Map.of("email", address)).statusCode()).isEqualTo(503);
+                assertThat(requests).noneMatch(Future::isDone);
+            } finally {
+                release.countDown();
+            }
+            for (var pending : requests) assertThat(pending.get(5, TimeUnit.SECONDS).statusCode()).isEqualTo(202);
+        }
     }
 
     private final class Browser {

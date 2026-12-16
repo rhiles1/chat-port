@@ -1,24 +1,23 @@
 import { afterNextRender, Component, ElementRef, inject, Injector, OnDestroy, output, signal, viewChild } from '@angular/core';
 import {
-  LucideArrowLeft, LucideChevronRight, LucideLogOut, LucideMail, LucideMonitor,
+  LucideArrowLeft, LucideChevronRight, LucideLogOut, LucideMonitor,
   LucideMoon, LucideSun, LucideUpload, LucideX
 } from '@lucide/angular';
-import { Workspace } from './account';
-import { Account, Bootstrap, ChatError, isHosted, SessionExpired } from './stream';
+import { MailUnavailable, Workspace } from './account';
+import { Account, Bootstrap, ChatError, SessionExpired } from './stream';
 import { verifyBrowser } from './turnstile';
 
 type Step = 'email' | 'code' | 'profile' | 'import';
 
 @Component({
   selector: 'mp-account-dialog',
-  imports: [LucideArrowLeft, LucideChevronRight, LucideLogOut, LucideMail, LucideMonitor,
+  imports: [LucideArrowLeft, LucideChevronRight, LucideLogOut, LucideMonitor,
     LucideMoon, LucideSun, LucideUpload, LucideX],
   templateUrl: './account-dialog.html',
   styleUrl: './account-dialog.scss'
 })
 export class AccountDialog implements OnDestroy {
   readonly history = inject(Workspace);
-  readonly hosted = isHosted();
   readonly changed = output<Bootstrap>();
   readonly expired = output<void>();
   readonly notice = output<string>();
@@ -84,6 +83,8 @@ export class AccountDialog implements OnDestroy {
       if (error instanceof SessionExpired) {
         this.close();
         this.expired.emit();
+      } else if (error instanceof MailUnavailable && this.history.googleEnabled() && this.step() === 'email') {
+        this.error.set('Email is unavailable. Try again or sign in with Google.');
       } else {
         this.error.set(error instanceof ChatError ? error.message : 'Couldn’t complete this action. Please try again.');
       }

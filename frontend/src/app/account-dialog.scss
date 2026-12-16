@@ -1,31 +1,38 @@
 dialog { width: min(425px, 100% - 24px); padding: 27px; max-height: calc(100dvh - 28px); }
 h2 { margin: 0 34px 6px 0; font-size: 22px; letter-spacing: -.04em; line-height: 1.25; }
-img, svg.badge { display: block; margin-bottom: 16px; }
-svg.badge { width: 31px; height: 31px; color: var(--accent-text); }
+svg.badge { display: block; margin-bottom: 16px; width: 31px; height: 31px; color: var(--accent-text); }
 p + p { margin-top: 12px; }
 p strong { color: var(--ink); }
 label, legend { display: block; margin: 21px 0 0; font-size: 13px; font-weight: 600; }
 input { display: block; margin-top: 7px; font-size: 16px; font-weight: 440; }
 .digits { text-align: center; letter-spacing: .35em; font-size: 23px; font-variant-numeric: tabular-nums; }
 .wide { width: 100%; min-height: 44px; margin-top: 18px; padding: 10px; }
-.wide span { min-width: 0; }
-.secondary { border: 1px solid var(--border); }
+.auth {
+  width: min(388px, 100% - 24px);
+  text-align: center;
+  h2 { margin: 0 32px; font-size: 21px; font-weight: 650; letter-spacing: -.03em; }
+  input { min-height: 44px; margin-top: 20px; padding-inline: 13px; }
+  .wide { margin-top: 12px; }
+  .row { margin-bottom: -7px; }
+  #code-hint { margin-top: 12px; }
+}
 .google {
   width: 100%; margin-top: 20px; min-height: 44px; background: #f2f2f2;
-  img { margin: 0; }
+  img { display: block; }
   &:enabled:hover { background: #f2f2f2; box-shadow: 0 1px 5px #0002; }
   &:disabled { opacity: .64; }
 }
-.links {
-  display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap;
-  margin-top: 12px; gap: 6px;
-  a { font-size: 13px; text-underline-offset: 2px; }
+.privacy {
+  display: inline-block; margin: 14px 0 -6px; padding: 4px;
+  color: var(--muted); font-size: 13px; text-underline-offset: 3px;
+  &:hover { color: var(--ink); }
 }
-.challenge:not(:empty) { margin: 10px 0 0; }
+.challenge:not(:empty) { margin-top: 10px; display: flex; justify-content: center; }
 .divider {
-  display: flex; align-items: center; margin-top: 20px; gap: 11px;
-  color: var(--muted); font-size: 12px;
+  display: flex; align-items: center; margin: 15px 0; gap: 12px;
+  color: var(--muted); font-size: 13px;
   &::before, &::after { content: ''; height: 1px; flex: 1; background: var(--stroke); }
+  & + input { margin-top: 0; }
 }
 .row { display: flex; flex-wrap: wrap; justify-content: space-between; margin-top: 10px; }
 .subtle { font-size: 13px; color: var(--accent-text); padding: 5px; gap: 5px; }

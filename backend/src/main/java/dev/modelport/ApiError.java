@@ -12,11 +12,17 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
 final class ApiError extends RuntimeException {
     final int status;
     final String code;
+    final long retryAfter;
 
     ApiError(int status, String code, String detail) {
+        this(status, code, detail, 0);
+    }
+
+    private ApiError(int status, String code, String detail, long retryAfter) {
         super(detail);
         this.status = status;
         this.code = code;
+        this.retryAfter = retryAfter;
     }
 
     static ApiError invalid(String detail) {
@@ -29,6 +35,14 @@ final class ApiError extends RuntimeException {
 
     static ApiError unavailable() {
         return new ApiError(503, "unavailable", "Chat is temporarily unavailable.");
+    }
+
+    static ApiError mailUnavailable() {
+        return new ApiError(503, "mail_unavailable", "Email sign-in is temporarily unavailable. Try again later.");
+    }
+
+    static ApiError mailThrottled(long retryAfter) {
+        return new ApiError(429, "rate_limited", "Wait before requesting another sign-in code.", retryAfter);
     }
 }
 
@@ -46,6 +60,7 @@ class ProblemHandler {
             case NoResourceFoundException missing -> ApiError.notFound();
             default -> ApiError.unavailable();
         };
+        if (error.retryAfter > 0) response.setHeader("Retry-After", Long.toString(error.retryAfter));
         return ResponseEntity.status(error.status).contentType(MediaType.APPLICATION_PROBLEM_JSON)
                 .body(Map.of("status", error.status, "code", error.code, "detail", error.getMessage()));
     }

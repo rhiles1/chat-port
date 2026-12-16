@@ -1,13 +1,12 @@
-<dialog #panel data-testid="account-dialog" aria-labelledby="account-title" (cancel)="$event.preventDefault(); (!busy() || verifying()) && close()">
+<dialog #panel data-testid="account-dialog" aria-labelledby="account-title" [class.auth]="step() === 'email' || step() === 'code'"
+  (cancel)="$event.preventDefault(); (!busy() || verifying()) && close()">
   <form (submit)="$event.preventDefault(); submit()" [attr.aria-busy]="busy() && !verifying()">
     <button type="button" class="close icon" aria-label="Close" [disabled]="busy() && !verifying()" (click)="close()">
       <svg lucideX></svg>
     </button>
     @switch (step()) {
       @case ('email') {
-        <img src="/mark.svg" height="39" width="39" alt="">
-        <h2 id="account-title">Sign in to ModelPort</h2>
-        <p>Sync chats across devices. Guest chats stay in this browser unless you choose to copy them.</p>
+        <h2 id="account-title">Sign in</h2>
         @if (error()) { <p role="alert" class="danger">{{ error() }}</p> }
         @if (history.googleEnabled()) {
           <button type="button" class="google" data-initial data-testid="google-sign-in" [disabled]="busy()" (click)="google()">
@@ -16,35 +15,22 @@
           </button>
         }
         @if (history.authEnabled()) {
-          @if (history.googleEnabled()) { <div class="divider">or use an email code</div> }
-          <label>{{ hosted ? 'Email address (invited users only)' : 'Email address' }}
-            <input #address type="email" autocomplete="email" placeholder="you@example.com" required maxlength="254"
-              data-testid="email" [attr.data-initial]="history.googleEnabled() ? null : ''"
-              [value]="email()" (input)="email.set(address.value)" [disabled]="busy()">
-          </label>
-          <button type="submit" class="wide" [class.primary]="!history.googleEnabled()" [class.secondary]="history.googleEnabled()"
-            [disabled]="busy() || !email().trim()" data-testid="request-code">
-            <svg lucideMail></svg>Send code
+          @if (history.googleEnabled()) { <div class="divider">or</div> }
+          <input #address type="email" autocomplete="email" aria-label="Email address" placeholder="Email address"
+            required maxlength="254" data-testid="email" [attr.data-initial]="history.googleEnabled() ? null : ''"
+            [value]="email()" (input)="email.set(address.value)" [disabled]="busy()">
+          <button type="submit" class="primary wide" [disabled]="busy() || !email().trim()" data-testid="request-code">
+            Send code
           </button>
         }
-        <div class="links">
-          <button type="button" class="subtle" (click)="close()" [disabled]="busy() && !verifying()">Continue as guest</button>
-          <a href="/privacy" data-testid="privacy-link" target="_blank" rel="noopener noreferrer">Privacy notice</a>
-        </div>
+        <a class="privacy" href="/privacy" data-testid="privacy-link" target="_blank" rel="noopener noreferrer">Privacy notice</a>
       }
       @case ('code') {
-        <svg lucideMail class="badge"></svg>
-        <h2 id="account-title">Check your inbox</h2>
-        @if (hosted) {
-          <p>If <strong>{{ email() }}</strong> is invited, you’ll receive a six-digit code. It expires in 10 minutes.</p>
-        } @else {
-          <p>Enter the six-digit code sent to <strong>{{ email() }}</strong>. It expires in 10 minutes.</p>
-        }
-        <label>Verification code
-          <input #digits autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required
-            class="digits" [value]="code()" (input)="code.set(digits.value)" [disabled]="busy()"
-            data-testid="code" data-initial placeholder="000000">
-        </label>
+        <h2 id="account-title">Check your email</h2>
+        <p id="code-hint">We sent a six-digit code to <strong>{{ email() }}</strong>. It expires in 10 minutes.</p>
+        <input #digits autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required
+          class="digits" [value]="code()" (input)="code.set(digits.value)" [disabled]="busy()"
+          aria-label="Verification code" aria-describedby="code-hint" data-testid="code" data-initial placeholder="000000">
         <button type="submit" class="primary wide" data-testid="verify-code" [disabled]="busy() || code().length !== 6">Sign in</button>
         <div class="row">
           <button type="button" class="subtle" (click)="show('email')" [disabled]="busy()">
@@ -84,7 +70,7 @@
             <svg lucideUpload></svg>Copy guest chats<svg lucideChevronRight></svg>
           </button>
           <button type="button" data-testid="logout" (click)="logout()" [disabled]="busy()">
-            <svg lucideLogOut></svg>Sign out of ModelPort
+            <svg lucideLogOut></svg>Sign out
           </button>
           @if (history.unsaved()) {
             <p class="danger">Signing out discards unsaved changes. Export this chat first to keep a copy.</p>
@@ -94,7 +80,7 @@
       @case ('import') {
         <svg lucideUpload class="badge"></svg>
         <h2 id="account-title">Copy guest chats?</h2>
-        <p>Copy all guest conversations from this browser to <strong>{{ history.account()?.email }}</strong> so you can open them on other devices.</p>
+        <p>Copy all guest chats from this browser to <strong>{{ history.account()?.email }}</strong>?</p>
         <p>The originals stay in this browser. Identical copies are skipped.</p>
         <button type="submit" class="primary wide" data-testid="confirm-import" [disabled]="busy()">
           {{ busy() ? 'Copying chats…' : 'Copy to my account' }}
@@ -103,14 +89,11 @@
       }
     }
     @if (history.localMail() && (step() === 'email' || step() === 'code')) {
-      <p class="mailpit">Development codes go only to local Mailpit.
-        <a href="http://127.0.0.1:8025" target="_blank" rel="noopener noreferrer">Open the default inbox</a>
-        (port 8025).
-      </p>
+      <p class="mailpit"><a href="http://127.0.0.1:8025" target="_blank" rel="noopener noreferrer">Open local Mailpit inbox</a></p>
     }
     @if (error() && step() !== 'email') { <p role="alert" class="danger">{{ error() }}</p> }
     @if (verifying()) {
-      <p class="working" role="status" data-testid="email-check">Checking your browser with Cloudflare…</p>
+      <p class="working" role="status" data-testid="email-check">Verifying…</p>
     } @else if (busy() && step() !== 'import') {
       <p class="working" role="status">Please wait…</p>
     }

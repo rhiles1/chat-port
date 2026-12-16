@@ -104,3 +104,11 @@ The first SES code attempts were denied on the verified recipient resource. Incl
 At 54d09c0, `./verify.ps1 -Port 18086` passed 39 Java tests, 58 Angular tests and 18 Chromium scenarios. The suite used signed Google fixtures and isolated Mailpit accounts. It checked subject-based account linking, incorrect issuers and audiences, state consumption, session rotation, sign-in cancellation, required Turnstile actions and separate guest and account history.
 
 The hosted Compose overlay with synthetic credentials passed `python verification/hosted.py --fixture-port 18179`. The probe checked the pages, login options, callback, PKCE, cancellation, replay rejection and private history through Nginx. A simulated deployment with Google disabled restored the preceding release. AWS IAM Access Analyzer reported zero findings on the updated runtime policy. Ansible installed both Google configuration files for the API UID with mode 0400. See [the hosting guide](hosting.md) for live checks and rollback.
+
+## A4
+
+The chat uses a compact sidebar, a single greeting and a shorter composer. Email and Google share one sign-in dialog. Account and guest storage details remain in the privacy notice. Chromium checks cover the desktop and mobile workspace, a failed send, a fresh verification token on retry and the code-entry screen. Mailpit exercises actual codes for separate local accounts.
+
+In us-east-2, SES granted production access. The runtime role permits only the verified sign-in sender and no longer reads the former recipient setting. Terraform changed three resources in place. IAM Access Analyzer returned zero findings. Ansible updated two tasks without failures. The production mail socket rejected invalid input and SES accepted a delivery to the [AWS mailbox simulator](https://docs.aws.amazon.com/ses/latest/dg/send-an-email-from-console.html).
+
+Tests cover first-time sign-in, cooldowns, independent browsers, bounded delivery, sender errors, simultaneous Google and email sign-in, deletion and account isolation. The V6 rehearsal preserved all three synthetic account IDs and moved only the non-Gmail Google contact. See [the hosting guide](hosting.md) for the V6 rollback limits.
