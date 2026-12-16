@@ -42,3 +42,23 @@ The ledger refers to the tested source and verification runner at fbc1613. The h
 ## L0
 
 Before changes, Docker Compose reported four healthy services and the Windows Chrome smoke test rendered the demo in two turns at localhost:8080. Existing PostgreSQL records and the browser origin are preserved. The machine has a Ryzen 7 9700X, about 32 GB RAM, 288 GiB free and an RTX 4070 Ti SUPER (16 GB). Docker Desktop reported 16 CPUs and 15.2 GiB RAM. The GPU test exposed /dev/dxg. Ollama lists Gemma 3 12B, Q4_K_M, 8.2 GB, native 131072 context, Gemma Terms of Use. Reuse those files. Keep inference local and the original demo for regression testing.
+
+## L1
+
+The Java provider uses the private Ollama chat API. Flyway V2 keeps earlier rows and allows the new provider tag. The Docker Maven suite passed 14 tests, including the transport fixture for cancellation, malformed data, UTF-8, output limits and upstream failure. Fixture results are separate from the live inference evidence below.
+
+## L2
+
+The production build and 21 Angular tests passed. The composer shows the selected model and exposes a manual availability check. The client enforces the byte budget and shows when past turns are omitted. Cold startup was long enough to warrant a waiting notice. Browser checks included the desktop and mobile layouts.
+
+## L3
+
+The Windows checkout selects the local Compose profile through the ignored .env. The isolated importer verified all seven local Gemma blobs and published both manifest layouts. Ollama originally failed to list a read-only volume missing the manifests-v2 directory. Reimport and restart verified the fix. Docker inspection confirmed a read-only cache, no published model port and an internal inference network shared only by the API and Ollama. The 8,192-token runtime used 8.4 GB and reported 100% GPU on the RTX 4070 Ti SUPER.
+
+## L4
+
+The updated demo passed .\verify.ps1 including four Chromium scenarios, direct HTTP checks, Redis and API recovery and all 14 metadata records across restart. The live .\verify-local.ps1 run used an isolated five-service stack on port 18082. The model described a juniper tree, answered Tokyo to a second question and recalled Juniper-482 without the code appearing in the follow-up. Chromium observed 53 updates over 5.56 seconds for the first reply. Its first text took 85.1 seconds while other tests were running. The next two replies began at 413 and 360 ms. The fourth request stopped mid-generation and PostgreSQL confirmed cancellation. During an actual Ollama outage bootstrap kept the model tag with availability false. An explicit check restored readiness, the next prompt returned 42, and all five IDs and outcomes survived down/up.
+
+Review tightened the recovery assertion, corrected cancellation timing and bounded the test waits. The application and test revision is 3c6f2c0. The handoff commit updates only the ledger and documentation.
+
+Windows Chrome at http://localhost:8080 on the normal stack recorded 60.17 seconds to first text on a cold load and 56 visible updates over 2.73 seconds. The next two replies started at 330 and 366 ms. The follow-up recalled the original codename after the unrelated question. Stop succeeded, then a new send returned 42. All five request IDs matched PostgreSQL and the seven earlier demo records remained intact. The Windows profile uses docker compose up -d --build --wait and docker compose down. See the README for full setup, demo selection and tests.

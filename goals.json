@@ -89,11 +89,11 @@
     "dependsOn": [
       "L0"
     ],
-    "status": "active",
+    "status": "verified",
     "role": "Java",
     "evidence": "docs/progress.md#l1",
-    "lastVerifiedRevision": null,
-    "next": "Test streaming and isolation"
+    "lastVerifiedRevision": "3c6f2c0d93b9046b904f5563c7becd1a29aa780d",
+    "next": "Recheck on model or implementation changes"
   },
   {
     "id": "L2",
@@ -101,11 +101,11 @@
     "dependsOn": [
       "L0"
     ],
-    "status": "active",
+    "status": "verified",
     "role": "Angular",
     "evidence": "docs/progress.md#l2",
-    "lastVerifiedRevision": null,
-    "next": "Test limits and recovery"
+    "lastVerifiedRevision": "3c6f2c0d93b9046b904f5563c7becd1a29aa780d",
+    "next": "Recheck on model or implementation changes"
   },
   {
     "id": "L3",
@@ -113,11 +113,11 @@
     "dependsOn": [
       "L0"
     ],
-    "status": "active",
+    "status": "verified",
     "role": "infrastructure",
     "evidence": "docs/progress.md#l3",
-    "lastVerifiedRevision": null,
-    "next": "Verify GPU and persistent cache"
+    "lastVerifiedRevision": "3c6f2c0d93b9046b904f5563c7becd1a29aa780d",
+    "next": "Recheck on model or implementation changes"
   },
   {
     "id": "L4",
@@ -127,10 +127,10 @@
       "L2",
       "L3"
     ],
-    "status": "pending",
+    "status": "verified",
     "role": "master",
     "evidence": "docs/progress.md#l4",
-    "lastVerifiedRevision": null,
-    "next": "Run browser checks and merge"
+    "lastVerifiedRevision": "3c6f2c0d93b9046b904f5563c7becd1a29aa780d",
+    "next": "Leave the local profile running"
   }
 ]
