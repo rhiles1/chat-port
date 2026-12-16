@@ -156,6 +156,16 @@
     "next": "Check each main deployment and exercise the signed-in browser path"
   },
   {
+    "id": "H2",
+    "goal": "Deploy privately through GitHub OIDC and verify a real guest and backup restore",
+    "dependsOn": ["H1"],
+    "status": "verified",
+    "role": "master",
+    "evidence": "docs/progress.md#h2",
+    "lastVerifiedRevision": "741873da77b2a19655c64f1062a0f58f7122bcdd",
+    "next": "Check ECR scans and repeat the smoke test after runtime updates"
+  },
+  {
     "id": "K1",
     "goal": "Verify the demo on disposable local Kubernetes",
     "dependsOn": ["H1"],

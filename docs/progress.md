@@ -77,6 +77,12 @@ The hosted overlay served /info and demo bootstrap locally, set Secure cookies a
 
 The [main release run](https://github.com/rhiles1/modelport/actions/runs/49838488041) records deployment status independently. See [operations](hosting.md) for rollback, backup checks and limitations.
 
+## H2
+
+The first main release passed both jobs and activated 741873d on EC2. SSM reported four healthy containers. The origin returned 403 for an unrelated host and for guest creation without valid Turnstile verification. A signed-in Chrome session at chat.robhiles.com showed Cloudflare verification, a partial greeting and the completed Java reply. The overview showed Demo ready. PostgreSQL recorded one completed demo request. An on-demand AES256-encrypted backup restored into an isolated PostgreSQL 17 container with one request and two successful migrations. The test container and downloaded dump were removed.
+
+ECR flagged Alpine packages in the first release. At 32f97b5 the patched API and minimal Nginx image passed another local kind run with events at 38, 424, 824, 1225 and 1231 ms. Inspect the scan for each new image digest after release.
+
 ## K1
 
 At d5165d5, `./deploy/kind-check.ps1` passed with kind 0.33.0, Helm 4.3.3 and kubectl 1.37.0. The four containers were ready with zero restarts. The loopback stream produced five events at 44, 428, 828, 1230 and 1247 ms. PostgreSQL recorded completion and Redis held one guest. The runner removed its cluster and kubeconfig. Docker Desktop required a kubelet setting for cgroup v1 and a single-platform image archive. Both are scoped to the disposable test.
