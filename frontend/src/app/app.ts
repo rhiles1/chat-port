@@ -9,14 +9,14 @@ import { fits, VersionConflict, Workspace } from './account';
 import { CdkMenu, CdkMenuItem, CdkMenuTrigger } from '@angular/cdk/menu';
 import {
   LucideArchive, LucideArrowDown, LucideArrowUp, LucideBraces, LucideCopy, LucideEllipsis,
-  LucideCloud, LucideSettings, LucideUserRound,
-  LucideFileText, LucideKeyboard, LucideLaptopMinimal, LucideLayers, LucideMessageSquare,
-  LucideMessagesSquare, LucideMoon, LucidePanelLeft, LucidePencil, LucidePlus,
+  LucideSettings, LucideUserRound,
+  LucideFileText, LucideKeyboard, LucideLayers, LucideMessageSquare,
+  LucideMoon, LucidePanelLeft, LucidePencil, LucideSquarePen,
   LucideRotateCcw, LucideSearch, LucideSquare, LucideSun, LucideTrash, LucideX
 } from '@lucide/angular';
 import { bytes, context, download, Provider } from './conversation';
 import { Chat, matches, titleFrom, Turn } from './history';
-import { Bootstrap, bootstrap, ChatError, isHosted, ReplyRequest, SessionExpired, Unavailable } from './stream';
+import { Bootstrap, bootstrap, ChatError, ReplyRequest, SessionExpired, Unavailable } from './stream';
 import { verifyBrowser } from './turnstile';
 
 type Modal = 'rename' | 'delete' | 'clear' | 'keys';
@@ -26,11 +26,11 @@ type Modal = 'rename' | 'delete' | 'clear' | 'keys';
   templateUrl: './app.html',
   providers: [Workspace],
   imports: [
-    AccountDialog, LucideArchive, LucideCloud, LucideSettings, LucideUserRound,
+    AccountDialog, LucideArchive, LucideSettings, LucideUserRound,
     CdkMenu, CdkMenuItem, CdkMenuTrigger, CdkTrapFocus, RouterLink, LucideLayers,
     LucideArrowDown, LucideArrowUp, LucideBraces, LucideCopy, LucideEllipsis,
-    LucideFileText, LucideKeyboard, LucideLaptopMinimal, LucideMessageSquare,
-    LucideMessagesSquare, LucideMoon, LucidePanelLeft, LucidePencil, LucidePlus,
+    LucideFileText, LucideKeyboard, LucideMessageSquare,
+    LucideMoon, LucidePanelLeft, LucidePencil, LucideSquarePen,
     LucideRotateCcw, LucideSearch, LucideSquare, LucideSun, LucideTrash, LucideX
   ],
   host: {
@@ -61,7 +61,6 @@ export class App {
   readonly archived = signal(false);
   readonly updating = signal(false);
   readonly busy = computed(() => !!this.request() || this.checking() || this.updating());
-  readonly hosted = isHosted();
   readonly query = signal('');
   readonly draft = signal('');
   readonly dark = signal(darkMode());
@@ -73,14 +72,6 @@ export class App {
   readonly verifying = signal(false);
   readonly provider = signal<Provider | null>(null);
   readonly checking = signal(false);
-  readonly label = computed(() => {
-    if (this.checking()) return 'Checking availability…';
-    switch (this.provider()?.model) {
-      case 'demo': return 'Demo · Fixed response';
-      case 'gemma3:12b': return 'Gemma 3 12B · Local';
-      default: return 'Server unavailable';
-    }
-  });
   readonly charLimit = computed(() => this.provider()?.limits.maxMessageChars ?? 4000);
   readonly byteLimit = computed(() => this.provider()?.limits.maxInputBytes ?? 65_536);
   readonly tooManyBytes = computed(() => bytes(this.draft().trim()) > this.byteLimit());
@@ -124,8 +115,8 @@ export class App {
       url.searchParams.delete('signin');
       window.history.replaceState(window.history.state, '', url);
       this.accountDialog().open(result === 'cancelled'
-        ? 'Google sign-in was canceled. Try again or keep chatting as a guest.'
-        : 'We couldn’t sign you in with Google. Please try again or continue as a guest.');
+        ? 'Google sign-in was canceled.'
+        : 'We couldn’t sign you in with Google. Try again.');
     });
   }
 

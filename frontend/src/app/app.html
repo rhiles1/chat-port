@@ -11,15 +11,15 @@
         <svg lucidePanelLeft></svg>
       </button>
     </div>
-    <button class="primary new" data-testid="new-chat" (click)="open(null)" [disabled]="busy() || !!history.unsaved()">
-      <svg lucidePlus></svg> New chat
-    </button>
     <label class="search">
       <svg lucideSearch></svg>
-      <input #search type="search" aria-label="Search chats" placeholder="Search chats"
+      <input #search type="search" aria-label="Search chats" placeholder="Search chats…"
         [value]="query()" (input)="query.set(search.value)" data-testid="search">
       @if (!query()) { <kbd>Ctrl K</kbd> }
     </label>
+    <button class="new" data-testid="new-chat" (click)="open(null)" [disabled]="busy() || !!history.unsaved()">
+      <svg lucideSquarePen></svg>New chat
+    </button>
     @if (history.account() || history.chats().length || archived()) {
       <div class="filters" role="group" aria-label="Filter chats">
         <button data-testid="recent-chats" [attr.aria-pressed]="!archived()" (click)="archived.set(false)">Recent</button>
@@ -28,7 +28,7 @@
         </button>
       </div>
     } @else {
-      <h2>Recent chats</h2>
+      <h2>Recent</h2>
     }
     <nav [attr.aria-label]="archived() ? 'Archived chats' : 'Recent chats'">
       @for (chat of filtered(); track chat.id) {
@@ -38,18 +38,14 @@
         </button>
       } @empty {
         <div class="empty">
-          <svg lucideMessagesSquare></svg>
           @if (!history.loaded()) {
             <span>Loading chats…</span>
           } @else if (query()) {
-            <strong>No chats found</strong>
-            <span>Try another search.</span>
+            <span>No chats found</span>
           } @else if (archived()) {
-            <strong>No archived chats</strong>
-            <span>Archive a chat from its menu.</span>
+            <span>No archived chats</span>
           } @else {
-            <strong>No chats yet</strong>
-            <span>Your chats will appear here.</span>
+            <span>No conversations yet</span>
           }
         </div>
       }
@@ -61,32 +57,20 @@
     }
     @if (history.account(); as account) {
       <footer class="profile">
-        <div class="sync-state"><svg lucideCloud></svg>
-          {{ history.syncError() ? 'Sync needs attention' : busy() ? 'Syncing…' : 'Synced to account' }}
-        </div>
         <button data-testid="settings" aria-label="Account settings" (click)="accountDialog().open()" [disabled]="busy()">
           <span class="avatar">{{ (account.displayName || account.email).slice(0, 1).toUpperCase() }}</span>
-          <span class="identity"><strong>{{ account.displayName || 'Your account' }}</strong>
-            <small>{{ account.email }}</small>
+          <span class="identity">
+            @if (account.displayName) { <strong>{{ account.displayName }}</strong> }
+            <span>{{ account.email }}</span>
           </span>
           <svg lucideSettings></svg>
         </button>
       </footer>
-    } @else if (history.loaded()) {
+    } @else if (history.loaded() && (history.authEnabled() || history.googleEnabled())) {
       <footer class="guest">
-        @if (history.authEnabled() || history.googleEnabled()) {
-          <button data-testid="sign-in" (click)="accountDialog().open()" [disabled]="busy()">
-            <svg lucideUserRound></svg>Sign in to sync chats
-          </button>
-        }
-        <div class="device-note">
-          <svg lucideLaptopMinimal></svg>
-          <div>
-            <strong>On this device</strong>
-            <p>{{ history.unavailable() ? 'Storage unavailable. New messages may be lost on refresh.'
-              : 'Guest chats are saved only in this browser.' }}</p>
-          </div>
-        </div>
+        <button data-testid="sign-in" (click)="accountDialog().open()" [disabled]="busy()">
+          <svg lucideUserRound></svg>Sign in
+        </button>
       </footer>
     }
   </aside>
@@ -129,13 +113,10 @@
       <strong>ModelPort</strong>
     }
     <div class="tools">
-        <a routerLink="/info" class="stack-link" aria-label="Tech stack" title="Tech stack"
+      <a routerLink="/info" class="icon" aria-label="Tech stack" title="Tech stack"
          [target]="busy() || draft() || history.unsaved() ? '_blank' : '_self'" rel="noopener">
-        <svg lucideLayers></svg><span>Tech stack</span>
+        <svg lucideLayers></svg>
       </a>
-      <button class="icon keys" aria-label="Keyboard shortcuts" title="Keyboard shortcuts" (click)="show('keys')">
-        <svg lucideKeyboard></svg>
-      </button>
       <button class="icon" [attr.aria-label]="dark() ? 'Use light mode' : 'Use dark mode'"
         [title]="dark() ? 'Use light mode' : 'Use dark mode'" data-testid="theme" (click)="switchTheme()" [disabled]="busy()">
         @if (dark()) { <svg lucideSun></svg> } @else { <svg lucideMoon></svg> }
@@ -159,7 +140,7 @@
               <div class="loading" role="status" aria-label="Waiting for reply">
                 <i></i><i></i><i></i>
                 @if (provider()?.model === 'gemma3:12b') {
-                  <span>Waiting for Gemma… The first reply can take about a minute.</span>
+                  <span>Waiting for Gemma…</span>
                 }
               </div>
             }
@@ -194,25 +175,8 @@
     <div class="column">
       @if (!history.current()) {
         <div class="welcome">
-          <div class="illustration" aria-hidden="true">
-            <svg viewBox="0 0 200 106" fill="none">
-              <ellipse cx="100" cy="54" rx="89" ry="30" transform="rotate(-15 100 54)" stroke="currentColor" stroke-dasharray="3 4"/>
-              <path fill="currentColor" d="M34 20q0 8 8 8-8 0-8 8 0-8-8-8 8 0 8-8M166 64q0 11 11 11-11 0-11 11 0-11-11-11 11 0 11-11"/>
-              <circle cx="46" cy="87" r="3" fill="currentColor"/>
-              <circle cx="145" cy="17" r="3" fill="currentColor"/>
-            </svg>
-            <img src="/mark.svg" alt="" width="76" height="76">
-          </div>
-          <h1>Start a conversation</h1>
-          @if (provider()?.model === 'demo') {
-            @if (hosted) {
-              <p>Send a sample message. This hosted demo streams the same reply every time.</p>
-            } @else {
-              <p>Send any message to watch the demo reply stream in.</p>
-            }
-          } @else if (provider()?.model === 'gemma3:12b') {
-            <p>Ask a question or explore an idea on this device.</p>
-          }
+          <img src="/mark.svg" alt="" width="46" height="46">
+          <h1>How can I help you?</h1>
         </div>
       } @else if (!atBottom()) {
         <button class="jump icon" aria-label="Jump to latest reply" (click)="scrollToEnd()">
@@ -249,21 +213,22 @@
       }
       @if (verifying()) {
         <p class="notice" role="status" data-testid="guest-check">
-          Checking your browser with Cloudflare…
+          Checking your browser…
           <button class="recheck" (click)="stop()">Cancel</button>
         </p>
       }
       <div class="challenge" #challenge></div>
       <div class="composer">
-        <textarea #composer data-testid="composer" aria-label="Message" placeholder="Message ModelPort…"
-          rows="2" [value]="draft()" (input)="draft.set(composer.value)" dir="auto"
+        <textarea #composer data-testid="composer" aria-label="Message" placeholder="Ask anything"
+          rows="1" [value]="draft()" (input)="draft.set(composer.value)" dir="auto"
           [attr.aria-invalid]="tooLong()" (keydown)="onEnter($event)"></textarea>
         <div class="bar">
-          <span class="provider" data-testid="provider" aria-live="polite">
-            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 20 20" fill="none"
-              stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round">
-              <path d="m2 6 8-4 8 4-8 4zM2 10l8 4 8-4M2 14l8 4 8-4"/>
-            </svg>{{ label() }}</span>
+          <button class="icon keys" aria-label="Keyboard shortcuts" title="Keyboard shortcuts" (click)="show('keys')">
+            <svg lucideKeyboard></svg>
+          </button>
+          @if (provider()?.model === 'gemma3:12b') {
+            <span class="provider" data-testid="provider">Gemma 3 12B</span>
+          }
           @if (draft().length > charLimit() - 500) {
             <span class="counter" [class.danger]="tooLong()" role="status">{{ draft().length }}/{{ charLimit() }}</span>
           }
@@ -277,8 +242,6 @@
           }
         </div>
       </div>
-      <p class="hint"><kbd>Enter</kbd> to send <span>·</span> <kbd>Shift + Enter</kbd> for a new line</p>
-      <p class="device">{{ history.account() ? 'Chats sync to your account.' : 'History stays in this browser.' }}</p>
     </div>
   </section>
 </main>

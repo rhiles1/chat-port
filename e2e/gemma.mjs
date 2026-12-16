@@ -86,7 +86,7 @@ async function signal(action) {
 
 try {
   await page.goto(url + '/');
-  await expect(ui('provider')).toContainText('Gemma 3 12B · Local');
+  await expect(ui('provider')).toHaveText('Gemma 3 12B');
   const a = await send('My project codename is Juniper-482. Confirm by repeating the codename, then describe a juniper tree in two sentences.', /juniper[- ]?482/i);
   expect(a.item.updates).toBeGreaterThan(1);
   expect(a.item.deltaSpanMs).toBeGreaterThan(0);
@@ -97,7 +97,7 @@ try {
   console.log('Generated answers:', JSON.stringify([a.text,b.text,c.text]));
   await page.reload();
   await expect(ui('assistant-message')).toHaveCount(3);
-  await expect(ui('provider')).toContainText('Gemma 3 12B · Local');
+  await expect(ui('provider')).toHaveText('Gemma 3 12B');
   expect((await ui('assistant-message').last().textContent()).trim()).toBe(c.text);
   await page.screenshot({path:results + '/gemma.png'});
   await page.setViewportSize({width:390,height:844});
@@ -121,7 +121,7 @@ try {
     await ui('refresh-provider').click();
     const refreshed = await refresh;
     expect((await refreshed.json()).available).toBe(true);
-    await expect(ui('provider')).toContainText('Gemma 3 12B · Local');
+    await expect(ui('provider')).toHaveText('Gemma 3 12B');
     await expect(ui('unavailable')).toBeHidden();
     await expect(ui('assistant-message')).toHaveCount(4);
   }

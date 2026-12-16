@@ -1,25 +1,33 @@
 import { expect, test } from '@playwright/test';
 
 const authorization = 'https://accounts.google.com/o/oauth2/v2/auth?client_id=fixture&state=sample';
+const hosted = 'https://modelport.example.test';
 const ui = (page, name) => page.getByTestId(name);
 const alert = page => ui(page, 'account-dialog').getByRole('alert');
-test.use({ serviceWorkers: 'block' });
+test.use({ serviceWorkers: 'block', screenshot: 'off', trace: 'off', video: 'off' });
 
 // Exercise the production app with synthetic bootstrap and sign-in responses.
 // Intercept the whole context so even a new tab cannot reach an external site.
-async function mockSignIn({ page, baseURL }, { email = true, google = true, url = authorization } = {}) {
+async function mockSignIn({ page, baseURL }, {
+  email = true, google = true, url = authorization, mailUnavailable = false,
+} = {}) {
   const local = new URL(baseURL);
   expect(['127.0.0.1', 'localhost']).toContain(local.hostname);
   const actions = [];
   const external = [];
-  await page.context().route('**/*', route => {
+  await page.context().route('**/*', async route => {
     const request = route.request();
     const target = new URL(request.url());
-    if (target.origin !== local.origin) {
+    if (target.origin !== local.origin && target.origin !== hosted) {
       external.push(request);
       return route.fulfill({ contentType: 'text/plain', body: 'Mock destination' });
     }
-    if (!target.pathname.startsWith('/api/')) return route.continue();
+    if (!target.pathname.startsWith('/api/')) {
+      if (target.origin === local.origin) return route.continue();
+      // Exercise hosted-only text using the disposable local build for all assets.
+      const response = await page.request.get(local.origin + target.pathname + target.search, { maxRedirects: 0 });
+      return route.fulfill({ response });
+    }
     if (target.pathname === '/api/bootstrap') {
       return route.fulfill({ json: {
         available: true, model: 'demo', sessionActive: false, account: null,
@@ -32,7 +40,13 @@ async function mockSignIn({ page, baseURL }, { email = true, google = true, url 
     if (target.pathname === '/api/auth/google') {
       return route.fulfill(url ? { json: { url } } : { status: 503 });
     }
-    if (target.pathname === '/api/auth/request') return route.fulfill({ status: 202 });
+    if (target.pathname === '/api/auth/request') {
+      if (!mailUnavailable) return route.fulfill({ status: 202 });
+      mailUnavailable = false;
+      return route.fulfill({ status: 503, contentType: 'application/problem+json', json: {
+        status: 503, code: 'mail_unavailable', detail: 'Email sign-in is temporarily unavailable. Try again later.',
+      } });
+    }
     return route.fulfill({ status: 404 });
   });
   return { actions, external };
@@ -120,17 +134,82 @@ for (const url of [
   });
 }
 
-test('email-only sign-in sends a challenge token for the email action', async ({ page, baseURL }) => {
-  const { actions, external } = await mockSignIn({ page, baseURL }, { google: false });
+async function mockEmailChallenge(page) {
   await page.addInitScript(() => {
+    let attempts = 0;
     window.turnstile = {
       render(element, options) {
-        queueMicrotask(() => options.callback(options.sitekey + '-' + options.action));
+        const token = [options.sitekey, options.action, ++attempts].join('-');
+        queueMicrotask(() => options.callback(token));
         return 'test-widget';
       },
       remove() {},
     };
   });
+}
+
+for (const { mobile, google } of [
+  { mobile: false, google: true },
+  { mobile: true, google: false },
+]) {
+  test.describe(mobile ? 'mobile, email only' : 'desktop, email and Google', () => {
+    if (mobile) test.use({ viewport: { width: 320, height: 640 }, isMobile: true, hasTouch: true });
+    test('public chat and sign-in omit device, sync and invitation notices', async ({ page, baseURL }) => {
+      const { actions, external } = await mockSignIn({ page, baseURL }, { google });
+      await page.goto(hosted);
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText('How can I help you?');
+      await expect(ui(page, 'composer')).toHaveAttribute('placeholder', 'Ask anything');
+      await expect(page.locator('main')).not.toContainText(/demo|fixed response|enter to send|chats sync|history stays/i);
+      if (mobile) await ui(page, 'sidebar-toggle').click();
+      await expect(ui(page, 'sign-in')).toHaveText('Sign in');
+      await expect(page.locator('aside')).not.toContainText(/on this device|guest chats|your chats will appear|sync chats/i);
+      await ui(page, 'sign-in').click();
+      const dialog = ui(page, 'account-dialog');
+      await expect(dialog).toHaveAccessibleName('Sign in');
+      await expect(dialog).not.toContainText(/invit|sync chats|guest chats|mailpit/i);
+      await expect(ui(page, 'email')).toHaveAccessibleName('Email address');
+      await expect(ui(page, 'email')).toHaveAttribute('placeholder', 'Email address');
+      await expect(ui(page, 'request-code')).toHaveText('Send code');
+      expect(actions).toHaveLength(0);
+      expect(external).toHaveLength(0);
+    });
+
+    test('email outage keeps the address and retries only on request', async ({ page, baseURL }) => {
+      const { actions, external } = await mockSignIn({ page, baseURL }, { mailUnavailable: true, google });
+      await mockEmailChallenge(page);
+      await page.goto(hosted);
+      if (mobile) await ui(page, 'sidebar-toggle').click();
+      await ui(page, 'sign-in').click();
+      const dialog = ui(page, 'account-dialog');
+      const email = 'reader@example.test';
+      await ui(page, 'email').fill(email);
+      await ui(page, 'request-code').click();
+      await expect(alert(page)).toHaveText(google
+        ? 'Email is unavailable. Try again or sign in with Google.'
+        : 'Email is unavailable. Try again later.');
+      await expect(ui(page, 'code')).toHaveCount(0);
+      await expect(ui(page, 'email')).toHaveValue(email);
+      await expect(ui(page, 'request-code')).toBeEnabled();
+      expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+      if (google) await expect(ui(page, 'google-sign-in')).toBeEnabled();
+      else await expect(ui(page, 'google-sign-in')).toHaveCount(0);
+      checkPost(actions, '/api/auth/request', { email });
+      await ui(page, 'request-code').click();
+      await expect(dialog).toHaveAccessibleName('Check your email');
+      await expect(dialog).toContainText('10 minutes');
+      await expect(dialog).not.toContainText(/invit/i);
+      await expect(alert(page)).toHaveCount(0);
+      await expect(ui(page, 'code')).toBeEditable();
+      checkPost(actions.slice(1), '/api/auth/request', { email });
+      expect(actions.map(r => r.headers()['x-turnstile-token'])).toEqual(['mock-site-email-1', 'mock-site-email-2']);
+      expect(external).toHaveLength(0);
+    });
+  });
+}
+
+test('email-only sign-in sends a challenge token for the email action', async ({ page, baseURL }) => {
+  const { actions, external } = await mockSignIn({ page, baseURL }, { google: false });
+  await mockEmailChallenge(page);
   await page.goto('/');
   await ui(page, 'sign-in').click();
   await expect(ui(page, 'google-sign-in')).toHaveCount(0);
@@ -139,7 +218,7 @@ test('email-only sign-in sends a challenge token for the email action', async ({
   await ui(page, 'request-code').click();
   await expect(ui(page, 'code')).toBeVisible();
   checkPost(actions, '/api/auth/request', { email });
-  expect(actions[0].headers()['x-turnstile-token']).toBe('mock-site-email');
+  expect(actions[0].headers()['x-turnstile-token']).toBe('mock-site-email-1');
   expect(external).toHaveLength(0);
 });
 
