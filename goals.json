@@ -232,7 +232,7 @@
     "status": "verified",
     "role": "master",
     "evidence": "docs/progress.md#p2",
-    "lastVerifiedRevision": "5ab59c86c1580b2002fe65ca6f9f09a0796745ac",
-    "next": "Update the dated source and PDF together when the stack or measurements change."
+    "lastVerifiedRevision": "5778b4cf32aff2840e6fff979b50691e935afd43",
+    "next": "Update the dated source and PDF together when the hosted stack changes."
   }
 ]

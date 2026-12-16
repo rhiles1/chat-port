@@ -2,7 +2,7 @@
 
 ModelPort streams replies from **Gemma 3 12B** through Spring Boot and Nginx into an Angular workspace. The optional GPU profile runs Ollama on a private Docker network with cloud features disabled. The base configuration runs the deterministic Java demo. No hosted inference, account or API key is required.
 
-Open the [technical résumé](http://localhost:8080/info) or choose **Tech stack** in chat. NGINX serves the two-page PDF directly at `/info`. The résumé covers the application, streaming protocol, identity, AWS deployment and local GPU measurements. The chat and privacy links open a new tab.
+Open the [technical résumé](http://localhost:8080/info) or choose **Tech stack** in chat. NGINX serves the two-page PDF directly at `/info`. The résumé covers the application, streaming protocol, identity, AWS deployment and recovery. The chat and privacy links open a new tab.
 
 The [public AWS demo](https://chat.robhiles.com/) runs the Java provider and streams **Hello, world!** Start as a guest or choose **Sign in**. Cloudflare Tunnel connects the site to AWS. Turnstile checks new guest sessions and email code requests. See the [privacy notice](https://chat.robhiles.com/privacy) and [deployment and recovery guide](docs/hosting.md).
 

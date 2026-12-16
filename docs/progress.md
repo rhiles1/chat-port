@@ -123,7 +123,7 @@ All 63 Angular tests and the production build passed. An isolated Chromium check
 
 ## P2
 
-At 5ab59c8, NGINX serves the [technical résumé](../frontend/public/ModelPort-Technical-Resume.pdf) directly at `/info` and `/info/`. Page one covers the Angular and Spring Boot application, HTTP streaming, storage and sign-in. Page two separates the AWS deployment from the local Kubernetes exercises and the measured Gemma run. The [source](build_resume.py) and the [rebuild instructions](../README.md#update-the-technical-résumé) are in the repository.
+At 5778b4c, NGINX serves the [technical résumé](../frontend/public/ModelPort-Technical-Resume.pdf) directly at `/info` and `/info/`. Page one covers the Angular and Spring Boot application, HTTP streaming, storage and sign-in. Page two covers the deployed EC2 instance, Cloudflare Tunnel, NGINX, containers, CI/CD, monitoring and PostgreSQL recovery. The [source](build_resume.py) and the [rebuild instructions](../README.md#update-the-technical-résumé) are in the repository.
 
 Two builds produced identical bytes. Poppler rendered both pages for review. Text extraction confirmed the stack, page bounds, links and bookmarks. The local web server returned the full file, HEAD metadata and 206 byte ranges. Chromium opened the PDF from chat and the mobile privacy notice, preserving an unsent draft without posting a request.
 
