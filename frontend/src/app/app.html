@@ -109,12 +109,19 @@
               <p class="reply" data-testid="assistant-message" [class.typing]="turn.state === 'pending'"
                 dir="auto">{{ turn.reply }}</p>
             } @else if (turn.state === 'pending') {
-              <div class="loading" role="status" aria-label="Waiting for reply"><i></i><i></i><i></i></div>
+              <div class="loading" role="status" aria-label="Waiting for reply">
+                <i></i><i></i><i></i>
+                @if (provider()?.model === 'gemma3:12b') {
+                  <span>Waiting for Gemma… The first reply can take about a minute.</span>
+                }
+              </div>
             }
             @if (turn.state === 'stopped') {
               <p class="status" data-testid="stopped">Stopped</p>
             } @else if (turn.state === 'interrupted') {
               <p class="status" data-testid="interrupted">Reply interrupted</p>
+            } @else if (turn.state === 'length') {
+              <p class="status" data-testid="length">The reply reached the output limit.</p>
             }
             @if (turn.error) {
               <p class="danger" data-testid="error" role="alert">{{ turn.error }}</p>
@@ -150,7 +157,11 @@
             <img src="/mark.svg" alt="" width="76" height="76">
           </div>
           <h1>Start a conversation</h1>
-          <p>Send any message to watch the demo reply stream in.</p>
+          @if (provider()?.model === 'demo') {
+            <p>Send any message to watch the demo reply stream in.</p>
+          } @else {
+            <p>Ask a question or explore an idea on this device.</p>
+          }
         </div>
       } @else if (!atBottom()) {
         <button class="jump icon" aria-label="Jump to latest reply" (click)="scrollToEnd()">
@@ -159,25 +170,33 @@
       }
       @if (offline()) {
         <p class="notice" role="alert">You’re offline. Reconnect to send a message.</p>
+      } @else if (!checking() && !request() && !provider()?.available) {
+        <p class="notice" role="status" data-testid="unavailable">
+          The local model isn’t ready.
+          <button class="recheck" (click)="refresh()" data-testid="refresh-provider">Check again</button>
+        </p>
       }
       @if (history.unavailable()) {
         <p class="notice" role="alert">Browser storage unavailable. Changes may be lost on refresh.</p>
       }
       @if (skipped()) {
-        <p class="notice">Some older or unfinished turns were left out of this request.</p>
+        <p class="notice">Some earlier messages were incomplete or too long to include in this request.</p>
+      }
+      @if (tooManyBytes()) {
+        <p class="notice" role="alert">Shorten your message to fit the {{ byteLimit() }}-byte input limit.</p>
       }
       <div class="composer">
         <textarea #composer data-testid="composer" aria-label="Message" placeholder="Message ModelPort…"
           rows="2" [value]="draft()" (input)="draft.set(composer.value)" dir="auto"
-          [attr.aria-invalid]="draft().length > 4000" (keydown)="onEnter($event)"></textarea>
+          [attr.aria-invalid]="tooLong()" (keydown)="onEnter($event)"></textarea>
         <div class="bar">
-          <span class="provider">
+          <span class="provider" data-testid="provider" aria-live="polite">
             <svg aria-hidden="true" width="16" height="16" viewBox="0 0 20 20" fill="none"
               stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round">
               <path d="m2 6 8-4 8 4-8 4zM2 10l8 4 8-4M2 14l8 4 8-4"/>
-            </svg>Demo · Fixed response</span>
-          @if (draft().length > 3500) {
-            <span class="counter" [class.danger]="draft().length > 4000" role="status">{{ draft().length }}/4000</span>
+            </svg>{{ label() }}</span>
+          @if (draft().length > charLimit() - 500) {
+            <span class="counter" [class.danger]="tooLong()" role="status">{{ draft().length }}/{{ charLimit() }}</span>
           }
           @if (request()) {
             <button class="send stop" data-testid="stop" aria-label="Stop" title="Stop" (click)="stop()">

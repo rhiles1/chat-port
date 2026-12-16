@@ -296,6 +296,7 @@ header {
 }
 .device { display: none; }
 .notice { font-size: 13px; margin-bottom: 9px; text-align: center; color: var(--accent-text); }
+.recheck { text-decoration: underline; padding: 0 6px; }
 .started {
   .dock { padding: 8px 0 20px; max-height: 55dvh; overflow: auto; }
   .hint { margin-top: 12px; }
@@ -336,7 +337,8 @@ header {
     button { font-size: 13px; color: var(--muted); height: 32px; min-height: 32px; gap: 6px; padding: 0 8px; }
     svg { width: 16px; height: 16px; }
   }
-  .loading { display: flex; padding: 8px 0; gap: 5px; }
+  .loading { display: flex; align-items: center; padding: 8px 0; gap: 5px; color: var(--muted); font-size: 13px; }
+  .loading i:last-of-type { margin-right: 4px; }
   .loading i, .typing::after {
     display: inline-block;
     content: '';

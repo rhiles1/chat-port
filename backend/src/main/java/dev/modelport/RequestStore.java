@@ -30,15 +30,15 @@ final class RequestStore {
         // Recover terminal writes missed during a database outage.
         db.sql("""
                 UPDATE chat_requests SET state = 'stale', finished_at = clock_timestamp()
-                WHERE state = 'active' AND started_at < now() - interval '2 minutes'
+                WHERE state = 'active' AND started_at < now() - interval '3 minutes'
                 """).update();
     }
 
-    void begin(UUID id, UUID owner) {
+    void begin(UUID id, UUID owner, String model) {
         int inserted = db.sql("""
                 INSERT INTO chat_requests (request_id, session_ref, provider)
-                VALUES (?, ?, 'demo') ON CONFLICT (request_id) DO NOTHING
-                """).params(id, owner).update();
+                VALUES (?, ?, ?) ON CONFLICT (request_id) DO NOTHING
+                """).params(id, owner, model).update();
         if (inserted == 0) {
             throw new ApiError(409, "duplicate_request", "This request ID has already been used.");
         }

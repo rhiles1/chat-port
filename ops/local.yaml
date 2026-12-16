@@ -1,0 +1,58 @@
+# Overlay for the local GPU profile. The default compose.yaml remains demo-only.
+services:
+  api:
+    environment:
+      MODELPORT_MODEL: gemma3:12b
+    networks: [inference]
+    depends_on:
+      ollama:
+        condition: service_healthy
+
+  ollama:
+    image: ollama/ollama:0.40.22
+    profiles: [local]
+    gpus: all
+    restart: on-failure:3
+    networks: [inference]
+    environment:
+      OLLAMA_NO_CLOUD: "1"
+      OLLAMA_NOPRUNE: "1"
+      OLLAMA_MODELS: /models
+      OLLAMA_CONTEXT_LENGTH: "8192"
+      OLLAMA_KEEP_ALIVE: 15m
+      OLLAMA_NUM_PARALLEL: "1"
+      OLLAMA_MAX_LOADED_MODELS: "1"
+    # Ollama's HTTP log includes client addresses.
+    logging:
+      driver: none
+    volumes:
+      - model-cache:/models:ro
+    healthcheck:
+      test: ["CMD-SHELL", "ollama list >/dev/null 2>&1"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+      start_period: 15s
+
+  # Only a deliberate 'run --rm import-model' can access the host's model directory.
+  import-model:
+    image: node:24.19.0-alpine
+    profiles: [import]
+    network_mode: none
+    command: ["node", "/import-gemma.mjs"]
+    volumes:
+      - ./ops/import-gemma.mjs:/import-gemma.mjs:ro
+      - type: bind
+        source: ${MODELPORT_MODELS_DIR:-${USERPROFILE:-${HOME:-}}/.ollama/models}
+        target: /source
+        read_only: true
+        bind:
+          create_host_path: false
+      - model-cache:/models
+
+networks:
+  inference:
+    internal: true
+
+volumes:
+  model-cache: {}

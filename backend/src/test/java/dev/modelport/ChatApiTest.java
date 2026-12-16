@@ -22,7 +22,7 @@ import static java.net.http.HttpRequest.BodyPublishers.noBody;
 import static java.net.http.HttpRequest.BodyPublishers.ofString;
 import static org.assertj.core.api.Assertions.assertThat;
 
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = "modelport.model=demo")
 class ChatApiTest {
     private static final JsonMapper JSON = new JsonMapper();
     private static final String USER = """
@@ -70,6 +70,8 @@ class ChatApiTest {
         assertThat(body.get("sessionActive").asBoolean()).isFalse();
         assertThat(body.get("available").asBoolean()).isTrue();
         assertThat(body.get("model").asString()).isEqualTo("demo");
+        assertThat(JSON.treeToValue(body.get("limits"), ChatProvider.Limits.class))
+                .isEqualTo(new ChatProvider.Limits(31, 4000, 16000, 0, 0, 65536));
         String csrf = body.get("csrfToken").asString();
         assertThat(csrf).isEqualTo(cookie(bootstrap, "MP_CSRF"));
         var created = send(post("sessions/guest", new Guest(csrf, "")));
@@ -231,9 +233,19 @@ class ChatApiTest {
     }
 
     @Test
+    void localModelMetadataUsesTheSelectedTag() {
+        var id = UUID.randomUUID();
+        store.begin(id, UUID.randomUUID(), "gemma3:12b");
+        store.finish(id, "failed");
+        assertThat(state(id)).isEqualTo("failed");
+        assertThat(db.sql("SELECT provider FROM chat_requests WHERE request_id = ?").param(id)
+                .query(String.class).single()).isEqualTo("gemma3:12b");
+    }
+
+    @Test
     void abandonedRequestTransitionsToStaleExactlyOnce() {
         var id = UUID.randomUUID();
-        store.begin(id, UUID.randomUUID());
+        store.begin(id, UUID.randomUUID(), "demo");
         store.recover();
         store.finish(id, "completed");
         assertThat(state(id)).isEqualTo("stale");

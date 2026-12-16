@@ -26,13 +26,20 @@ final class GuestSessions {
     private static final Pattern TOKEN = Pattern.compile("[A-Za-z0-9_-]{43}");
 
     private final StringRedisTemplate redis;
+    private final ChatProvider provider;
     private final SecureRandom random = new SecureRandom();
 
-    GuestSessions(StringRedisTemplate redis) {
+    GuestSessions(StringRedisTemplate redis, ChatProvider provider) {
         this.redis = redis;
+        this.provider = provider;
     }
 
-    record Bootstrap(String model, boolean available, boolean sessionActive, String csrfToken) {}
+    record Bootstrap(String model, boolean available, boolean sessionActive, String csrfToken,
+                     ChatProvider.Limits limits) {}
+
+    private Bootstrap describe(boolean active, String csrf) {
+        return new Bootstrap(provider.model(), provider.available(), active, csrf, provider.limits());
+    }
 
     Bootstrap bootstrap(HttpServletRequest request, HttpServletResponse response) {
         requireHost(request);
@@ -41,7 +48,7 @@ final class GuestSessions {
             csrf = token();
             setCookie(response, CSRF, csrf);
         }
-        return new Bootstrap("demo", true, lookup(request) != null, csrf);
+        return describe(lookup(request) != null, csrf);
     }
 
     Bootstrap guest(HttpServletRequest request, HttpServletResponse response) {
@@ -51,7 +58,7 @@ final class GuestSessions {
             redis.opsForValue().set(key(value), UUID.randomUUID().toString(), TTL);
             setCookie(response, GUEST, value);
         }
-        return new Bootstrap("demo", true, true, csrf);
+        return describe(true, csrf);
     }
 
     UUID requireGuest(HttpServletRequest request) {

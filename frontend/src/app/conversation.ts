@@ -5,17 +5,37 @@ export interface Message {
   content: string;
 }
 
-export function context(previous: Turn[], user: string): Message[] {
+export interface Provider {
+  model: 'demo' | 'gemma3:12b';
+  available: boolean;
+  limits: {
+    maxMessages: number;
+    maxMessageChars: number;
+    maxContextChars: number;
+    contextTokens: number;
+    maxOutputTokens: number;
+    maxInputBytes: number;
+  };
+}
+
+const encoder = new TextEncoder();
+export const bytes = (text: string) => encoder.encode(text).length;
+
+export function context(previous: Turn[], user: string, { model, limits }: Provider): Message[] {
   const messages: Message[] = [{ role: 'user', content: user }];
   let length = user.length;
-  const encoder = new TextEncoder();
+  let inputBytes = bytes(user);
   for (let index = previous.length - 1; index >= 0; index--) {
     const turn = previous[index];
-    if (turn.state !== 'complete') continue;
+    if (turn.state !== 'complete' && turn.state !== 'length') continue;
+    if (!turn.reply.trim() || turn.reply.length > limits.maxMessageChars ||
+        turn.user.length > limits.maxMessageChars) continue;
     length += turn.user.length + turn.reply.length;
-    if (length > 16_000 || messages.length === 31) break;
+    inputBytes += bytes(turn.user) + bytes(turn.reply);
+    if (length > limits.maxContextChars || messages.length + 2 > limits.maxMessages ||
+        inputBytes > limits.maxInputBytes) break;
     messages.unshift({ role: 'user', content: turn.user }, { role: 'assistant', content: turn.reply });
-    if (encoder.encode(JSON.stringify({ model: 'demo', messages })).length > 65_536) {
+    if (bytes(JSON.stringify({ model, messages })) > 65_536) {
       messages.splice(0, 2);
       break;
     }

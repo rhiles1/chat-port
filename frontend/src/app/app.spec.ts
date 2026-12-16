@@ -4,13 +4,52 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './app';
 import { HistoryStore } from './history';
 import { ChatError, ReplyRequest } from './stream';
+import { demo, gemma } from './providers.fixture';
+
+const bootstrapResponse = (provider = demo) => Response.json({
+  ...provider, sessionActive: true, csrfToken: 'unit'
+});
 
 describe('chat workspace', () => {
   beforeEach(async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => bootstrapResponse()));
     TestBed.configureTestingModule({ imports: [App] });
     await TestBed.inject(HistoryStore).remove();
   });
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it('checks readiness on load and explicit submit and recovers without replaying a message', async () => {
+    let ready = false;
+    const http = vi.fn(async () => bootstrapResponse({ ...gemma, available: ready }));
+    vi.stubGlobal('fetch', http);
+    const run = vi.spyOn(ReplyRequest.prototype, 'run').mockResolvedValue('length');
+    const fixture = TestBed.createComponent(App);
+    const app = fixture.componentInstance;
+    await vi.waitFor(() => expect(app.history.loaded()).toBe(true));
+    await fixture.whenStable();
+    const ui = fixture.nativeElement as HTMLElement;
+    expect(ui.textContent).toContain('Gemma 3 12B · Local');
+    expect(ui.querySelector('[data-testid="unavailable"]')).toBeTruthy();
+    app.draft.set('🐱'.repeat(1751));
+    expect(app.sendable()).toBe(false);
+    app.draft.set('Ask locally');
+    await app.submit();
+    expect(app.history.current()?.turns[0].state).toBe('failed');
+    ready = true;
+    await app.refresh();
+    await fixture.whenStable();
+    expect(ui.querySelector('[data-testid="unavailable"]')).toBeNull();
+    expect(run).not.toHaveBeenCalled();
+    await app.submit(true);
+    await fixture.whenStable();
+    expect(http).toHaveBeenCalledTimes(4);
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(run.mock.calls[0][2].model).toBe('gemma3:12b');
+    expect(ui.querySelector('[data-testid="length"]')).toBeTruthy();
+  });
 
   it('starts empty, disables blank messages and respects Shift+Enter and offline state', async () => {
     const fixture = TestBed.createComponent(App);

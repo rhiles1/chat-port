@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
-  title: ModelPort local demo
-  version: 1.0.0
+  title: ModelPort local chat
+  version: 1.1.0
   description: |
     All POSTs require a matching HTTP Origin and X-CSRF-Token from bootstrap.
     Send host-only HttpOnly SameSite=Strict cookies on path / including MP_CSRF
@@ -9,6 +9,8 @@ info:
     Only localhost and 127.0.0.1 matching Host (including port) are accepted.
     No automatic retries. Obtain a fresh bootstrap and guest session for a new attempt.
     Requests over 65536 bytes fail with 413. Problems contain no input text.
+    Use the active alias and limits reported by bootstrap. A model outage
+    sets available to false and never switches providers or replays a turn.
 servers:
   - url: /
 paths:
@@ -53,7 +55,7 @@ paths:
               additionalProperties: false
               required: [model, messages]
               properties:
-                model: { const: demo }
+                model: { $ref: '#/components/schemas/Model' }
                 messages:
                   description: Alternate user/assistant starting and ending with user. Nonblank content, max 16000 total UTF-16 units and 4000 per turn.
                   type: array
@@ -69,9 +71,12 @@ paths:
       responses:
         '200':
           description: |
-            See success.sse and failure.sse. Start immediately, then three deltas
-            spaced by about 400 ms. Terminal done (reason stop or canceled)
-            or error (code and detail). Treat premature EOF as interrupted.
+            Start carries the requestId and active model. Each delta carries text.
+            The demo sends three deltas about 400 ms apart (success.sse).
+            Gemma streams generated text as it becomes available. Terminal done
+            reasons are stop, length (output cap) and canceled. A terminal
+            error carries code and detail (failure.sse). Treat premature EOF
+            as interrupted. Never automatically retry.
           content:
             text/event-stream:
               schema: { type: string }
@@ -99,11 +104,27 @@ components:
       required: true
       schema: { type: string }
   schemas:
+    Model:
+      type: string
+      enum: [demo, 'gemma3:12b']
+    Limits:
+      type: object
+      required: [maxMessages, maxMessageChars, maxContextChars, maxInputBytes, contextTokens, maxOutputTokens]
+      properties:
+        maxMessages: { const: 31 }
+        maxMessageChars: { const: 4000 }
+        maxContextChars: { const: 16000 }
+        maxInputBytes:
+          description: Sum of UTF-8 content bytes. The JSON envelope also has a separate 64 KiB limit.
+          enum: [7000, 65536]
+        contextTokens: { enum: [8192, 0], description: Zero for demo }
+        maxOutputTokens: { enum: [512, 0], description: Zero for demo }
     Bootstrap:
       type: object
-      required: [model, available, sessionActive, csrfToken]
+      required: [model, available, sessionActive, csrfToken, limits]
       properties:
-        model: { const: demo }
+        model: { $ref: '#/components/schemas/Model' }
+        limits: { $ref: '#/components/schemas/Limits' }
         available: { type: boolean }
         sessionActive: { type: boolean }
         csrfToken: { type: string }

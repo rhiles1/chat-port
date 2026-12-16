@@ -70,5 +70,67 @@
     "evidence": "docs/progress.md#g5",
     "lastVerifiedRevision": "fbc16134bb843dedf3b2dfee41b48e91be073fa4",
     "next": "Leave the normal stack running. No further implementation in this phase."
+  },
+  {
+    "id": "L0",
+    "goal": "Local baseline",
+    "dependsOn": [
+      "G5"
+    ],
+    "status": "verified",
+    "role": "master",
+    "evidence": "docs/progress.md#l0",
+    "lastVerifiedRevision": "e25a2a45c8fd98c3ded449e94ffdd31941231721",
+    "next": "Retain demo regression tests"
+  },
+  {
+    "id": "L1",
+    "goal": "Gemma adapter",
+    "dependsOn": [
+      "L0"
+    ],
+    "status": "verified",
+    "role": "Java",
+    "evidence": "docs/progress.md#l1",
+    "lastVerifiedRevision": "3c6f2c0d93b9046b904f5563c7becd1a29aa780d",
+    "next": "Recheck on model or implementation changes"
+  },
+  {
+    "id": "L2",
+    "goal": "Local chat UI",
+    "dependsOn": [
+      "L0"
+    ],
+    "status": "verified",
+    "role": "Angular",
+    "evidence": "docs/progress.md#l2",
+    "lastVerifiedRevision": "3c6f2c0d93b9046b904f5563c7becd1a29aa780d",
+    "next": "Recheck on model or implementation changes"
+  },
+  {
+    "id": "L3",
+    "goal": "Private Ollama",
+    "dependsOn": [
+      "L0"
+    ],
+    "status": "verified",
+    "role": "infrastructure",
+    "evidence": "docs/progress.md#l3",
+    "lastVerifiedRevision": "3c6f2c0d93b9046b904f5563c7becd1a29aa780d",
+    "next": "Recheck on model or implementation changes"
+  },
+  {
+    "id": "L4",
+    "goal": "Live acceptance and handoff",
+    "dependsOn": [
+      "L1",
+      "L2",
+      "L3"
+    ],
+    "status": "verified",
+    "role": "master",
+    "evidence": "docs/progress.md#l4",
+    "lastVerifiedRevision": "3c6f2c0d93b9046b904f5563c7becd1a29aa780d",
+    "next": "Leave the local profile running"
   }
 ]

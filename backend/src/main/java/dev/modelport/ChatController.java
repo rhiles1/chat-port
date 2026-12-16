@@ -19,10 +19,12 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 final class ChatController {
     private final GuestSessions sessions;
     private final ChatStreams streams;
+    private final ChatProvider provider;
 
-    ChatController(GuestSessions sessions, ChatStreams streams) {
+    ChatController(GuestSessions sessions, ChatStreams streams, ChatProvider provider) {
         this.sessions = sessions;
         this.streams = streams;
+        this.provider = provider;
     }
 
     @ModelAttribute
@@ -44,7 +46,7 @@ final class ChatController {
     SseEmitter stream(HttpServletRequest request) {
         var owner = sessions.requireGuest(request);
         var id = ChatInput.requestId(request.getHeader("Idempotency-Key"));
-        return streams.open(id, owner, ChatInput.parse(request));
+        return streams.open(id, owner, ChatInput.parse(request, provider));
     }
 
     @PostMapping("/chat/{requestId}/cancel")
