@@ -127,7 +127,7 @@ class ChatApiTest {
         var challenge = mock(Turnstile.class);
         when(challenge.siteKey()).thenReturn("public-site");
         var sessions = new GuestSessions(redis, new ModelPort().chatProvider("demo", origin), origin, challenge,
-                mock(LoginDelivery.class), mock(AccessIdentity.class));
+                mock(LoginDelivery.class), mock(GoogleLogin.class));
         var request = new MockHttpServletRequest();
         request.addHeader("Host", "chat.example.test");
         var response = new MockHttpServletResponse();

@@ -48,6 +48,17 @@ class TurnstileTest {
     }
 
     @Test
+    void emailAndGuestActionsCannotBeSubstituted() {
+        request.addHeader("X-Turnstile-Token", "test-only");
+        when(client.sendAsync(any(HttpRequest.class), ArgumentMatchers.<HttpResponse.BodyHandler<byte[]>>any()))
+                .thenAnswer(invocation -> reply(200, VALID))
+                .thenAnswer(invocation -> reply(200, VALID.replace("guest", "email")));
+        assertThatThrownBy(() -> verifier.requireEmailVerification(request)).isInstanceOf(ApiError.class);
+        verifier.requireEmailVerification(request);
+        denied();
+    }
+
+    @Test
     void acceptsOnlyTheCorrectSiteAndActionAndRejectsReplaysOrServiceFailure() {
         request.addHeader("X-Turnstile-Token", "test-only");
         var sent = ArgumentCaptor.forClass(HttpRequest.class);

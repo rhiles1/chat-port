@@ -45,11 +45,22 @@ class AccountApiTest {
     }
 
     @Test
+    void callbackFailureRedirectsWithoutReturningProviderParameters() throws Exception {
+        var response = new Browser().get("auth/google/callback?state=invalid-state&code=invalid-callback-marker");
+        assertThat(response.statusCode()).isEqualTo(303);
+        assertThat(response.headers().firstValue("Location")).contains("/?signin=failed");
+        assertThat(response.headers().firstValue("Referrer-Policy")).contains("no-referrer");
+        assertThat(response.headers().firstValue("Cache-Control")).contains("no-store");
+        assertThat(response.body()).isEmpty();
+    }
+
+    @Test
     void codeIsBrowserBoundSingleUseAndLogoutRevokesTheOriginalSession() throws Exception {
         var owner = new Browser();
         var other = new Browser();
         assertThat(owner.get("conversations").statusCode()).isEqualTo(401);
-        assertThat(owner.post("auth/access", Map.of()).statusCode()).isEqualTo(401);
+        assertThat(owner.bootstrap().path("googleEnabled").asBoolean()).isFalse();
+        assertThat(owner.post("auth/google", Map.of()).statusCode()).isEqualTo(503);
         assertThat(owner.post("auth/request", Map.of("email", " " + address.toUpperCase() + " ")).statusCode())
                 .isEqualTo(202);
         String code = outbox.poll(3, TimeUnit.SECONDS);
