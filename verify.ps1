@@ -36,8 +36,11 @@ function Wait-BrowserSignal([string]$Name) {
     throw "Browser did not request $Name"
 }
 function Test-Storage {
-    $redis = @(Invoke-Stack exec -T redis redis-cli --raw keys '*')
+    # Avoid native wildcard expansion by PowerShell on Linux. SCAN without
+    # a pattern enumerates every key, including unexpected namespaces.
+    $redis = @(Invoke-Stack exec -T redis redis-cli --raw --scan | Sort-Object -Unique)
     if (-not $redis.Count) { throw 'No guest sessions in Redis' }
+    if ($redis.Count -ne [int](Invoke-Stack exec -T redis redis-cli dbsize)) { throw 'Incomplete Redis key inventory' }
     foreach ($key in $redis) {
         if ($key -cnotmatch '^mp:guest:[a-f0-9]{64}$') { throw 'Unexpected Redis key' }
         $value = Invoke-Stack exec -T redis redis-cli --raw get $key
