@@ -2,6 +2,7 @@ package dev.modelport;
 
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -30,7 +31,7 @@ final class ChatInput {
         throw ApiError.invalid("Use a unique UUID as the request ID.");
     }
 
-    static List<ChatProvider.Turn> parse(HttpServletRequest request) {
+    static List<ChatProvider.Turn> parse(HttpServletRequest request, ChatProvider provider) {
         JsonNode body;
         try {
             byte[] bytes = request.getInputStream().readNBytes(MAX_BYTES + 1);
@@ -44,15 +45,17 @@ final class ChatInput {
         if (body == null || !body.isObject() || body.size() != 2 || !body.has("model") || !body.has("messages")) {
             throw ApiError.invalid("Provide only model and messages.");
         }
-        if (!body.get("model").isString() || !"demo".equals(body.get("model").asString())) {
-            throw ApiError.invalid("The available model is demo.");
+        if (!body.get("model").isString() || !provider.model().equals(body.get("model").asString())) {
+            throw ApiError.invalid("Select the active model: " + provider.model() + ".");
         }
+        var limits = provider.limits();
         JsonNode messages = body.get("messages");
-        if (!messages.isArray() || messages.size() > 31 || messages.size() % 2 == 0) {
+        if (!messages.isArray() || messages.size() > limits.maxMessages() || messages.size() % 2 == 0) {
             throw ApiError.invalid("Provide up to 31 alternating messages ending with a user message.");
         }
         List<ChatProvider.Turn> turns = new ArrayList<>();
         int total = 0;
+        int inputBytes = 0;
         for (JsonNode turn : messages) {
             if (!turn.isObject() || turn.size() != 2 || !turn.path("role").isString()
                     || !turn.path("content").isString()) {
@@ -63,8 +66,13 @@ final class ChatInput {
                 throw ApiError.invalid("Alternate user and assistant roles, starting with user.");
             }
             String text = turn.get("content").asString();
-            if (text.length() > 4000 || (total += text.length()) > 16000 || isBlank(text)) {
+            total += text.length();
+            if (text.length() > limits.maxMessageChars() || total > limits.maxContextChars() || isBlank(text)) {
                 throw ApiError.invalid("Use nonblank messages up to 4000 characters and 16000 total.");
+            }
+            inputBytes += text.getBytes(StandardCharsets.UTF_8).length;
+            if (inputBytes > limits.maxInputBytes()) {
+                throw new ApiError(413, "payload_too_large", "The conversation exceeds the model's input limit.");
             }
             turns.add(new ChatProvider.Turn(role, text));
         }

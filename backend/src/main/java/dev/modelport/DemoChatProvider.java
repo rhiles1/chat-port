@@ -5,9 +5,7 @@ import java.util.List;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
-import org.springframework.stereotype.Component;
 
-@Component
 final class DemoChatProvider implements ChatProvider {
     private static final List<String> CHUNKS = List.of("Hello", ", ", "world!");
     private final ScheduledThreadPoolExecutor clock = new ScheduledThreadPoolExecutor(4);
@@ -16,6 +14,11 @@ final class DemoChatProvider implements ChatProvider {
         clock.setRemoveOnCancelPolicy(true);
         clock.setExecuteExistingDelayedTasksAfterShutdownPolicy(false);
     }
+
+    @Override public String model() { return "demo"; }
+    @Override public Limits limits() { return new Limits(31, 4000, 16000, 0, 0, 65536); }
+    @Override public int capacity() { return 64; }
+    @Override public boolean available() { return true; }
 
     @Override
     public Cancellation stream(List<Turn> turns, Consumer<Event> receiver) {
@@ -46,7 +49,7 @@ final class DemoChatProvider implements ChatProvider {
             try {
                 receiver.accept(new Delta(CHUNKS.get(index++)));
                 if (index == CHUNKS.size()) {
-                    receiver.accept(new Complete());
+                    receiver.accept(new Complete(false));
                 } else {
                     start();
                 }
