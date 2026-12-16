@@ -1,5 +1,6 @@
 package dev.modelport;
 
+import jakarta.servlet.http.Cookie;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -16,13 +17,16 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 import tools.jackson.databind.json.JsonMapper;
 
 import static java.net.http.HttpRequest.BodyPublishers.noBody;
 import static java.net.http.HttpRequest.BodyPublishers.ofString;
 import static org.assertj.core.api.Assertions.assertThat;
 
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = "modelport.model=demo")
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+        properties = {"modelport.model=demo", "modelport.public.host="})
 class ChatApiTest {
     private static final JsonMapper JSON = new JsonMapper();
     private static final String USER = """
@@ -83,7 +87,7 @@ class ChatApiTest {
     private String cookie(HttpResponse<?> response, String name) {
         String cookie = response.headers().allValues("Set-Cookie").stream()
                 .filter(c -> c.startsWith(name + "=")).findFirst().orElseThrow();
-        assertThat(cookie).contains("HttpOnly", "SameSite=Strict", "Path=/").doesNotContain("Domain=");
+        assertThat(cookie).contains("HttpOnly", "SameSite=Strict", "Path=/").doesNotContain("Domain=", "Secure");
         return cookie.substring(name.length() + 1, cookie.indexOf(';'));
     }
 
@@ -112,6 +116,23 @@ class ChatApiTest {
     private String state(UUID id) {
         return db.sql("SELECT state FROM chat_requests WHERE request_id = ?")
                 .param(id).query(String.class).single();
+    }
+
+    @Test
+    void hostedCookiesAreSecureHostOnlyAndUseStrictSameSite() {
+        var origin = new ChatOrigin("chat.example.test");
+        var sessions = new GuestSessions(redis, new ModelPort().chatProvider("demo", origin), origin);
+        var request = new MockHttpServletRequest();
+        request.addHeader("Host", "chat.example.test");
+        var response = new MockHttpServletResponse();
+        String csrf = sessions.bootstrap(request, response).csrfToken();
+        request.setCookies(new Cookie("MP_CSRF", csrf));
+        request.addHeader("Origin", "https://chat.example.test");
+        request.addHeader("X-CSRF-Token", csrf);
+        assertThat(sessions.guest(request, response).sessionActive()).isTrue();
+        assertThat(response.getHeaders("Set-Cookie")).hasSize(2).allSatisfy(header ->
+                assertThat(header).contains("Secure", "HttpOnly", "SameSite=Strict", "Path=/")
+                        .doesNotContain("Domain="));
     }
 
     @Test

@@ -3,6 +3,11 @@ import type { Message, Provider } from './conversation';
 export class ChatError extends Error {}
 export class Unavailable extends ChatError {}
 
+// Used for display only. Bootstrap determines which provider handles a request.
+export function isHosted(hostname = location.hostname): boolean {
+  return !['localhost', '127.0.0.1', '[::1]'].includes(hostname);
+}
+
 function interrupted(): never {
   throw new ChatError('The reply was interrupted. Retry when you’re ready.');
 }
@@ -85,14 +90,15 @@ async function checked(path: string, options: RequestInit): Promise<Response> {
   if (result.status === 409) throw new ChatError('This request was already sent.');
   if (result.status === 413) throw new ChatError('This message is too long. Try a shorter one.');
   if (result.status === 400) throw new ChatError('The message was rejected. Check the text and try again.');
-  throw new Unavailable('ModelPort is unavailable. Check the local server and retry.');
+  if (result.status === 429) throw new ChatError('Too many requests. Wait a moment and retry.');
+  throw new Unavailable('ModelPort is unavailable. Please try again later.');
 }
 
 export async function bootstrap(signal = AbortSignal.timeout(10_000)): Promise<Bootstrap> {
   const response = await checked('bootstrap', { signal });
   const info: Bootstrap = await response.json();
   if (!info.limits || (info.model !== 'demo' && info.model !== 'gemma3:12b')) {
-    throw new Unavailable('The local server reported an unsupported model or configuration.');
+    throw new Unavailable('The server reported an unsupported provider or configuration.');
   }
   return info;
 }
@@ -112,7 +118,7 @@ export class ReplyRequest {
       });
       const session: Bootstrap = await guest.json();
       if (!session.available || session.model !== info.model) {
-        throw new Unavailable('The local model changed or stopped. Check availability and retry.');
+        throw new Unavailable('The chat provider changed or stopped. Check availability and retry.');
       }
       info = session;
     }

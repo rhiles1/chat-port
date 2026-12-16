@@ -57,7 +57,8 @@ class OllamaChatProviderTest {
         assertThat(provider.available()).isTrue();
         runtime.stop(0);
         assertThat(provider.available()).isFalse();
-        assertThatThrownBy(() -> new ModelPort().chatProvider("bad")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new ModelPort().chatProvider("bad", new ChatOrigin("")))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test

@@ -13,7 +13,17 @@
     <div>
       <div class="eyebrow">Engineering overview</div>
       <h1>Inside ModelPort</h1>
-      <p>A local AI chat app built with Angular and Java. Replies stream from a GPU on the same machine, while chat history stays in the browser.</p>
+      @switch (model()) {
+        @case ('demo') {
+          <p>This {{ hosted ? 'hosted' : 'local' }} demo streams a fixed reply from Java to Angular. Every message gets the same greeting. Your browser saves the chat history.</p>
+        }
+        @case ('gemma3:12b') {
+          <p>Gemma 3 12B runs locally in Ollama. Java streams its replies to Angular, and your browser saves the chat history.</p>
+        }
+        @default {
+          <p>ModelPort streams replies from a Java API to Angular and saves chat history in the browser.</p>
+        }
+      }
       <div class="live" role="status" [class.ready]="ready()">{{ status() }}</div>
     </div>
     <svg class="stack" viewBox="0 0 420 270" aria-hidden="true" fill="none">
@@ -45,10 +55,10 @@
   <section class="architecture" aria-labelledby="architecture">
     <div class="section-head">
       <h2 id="architecture">How a message travels</h2>
-      <span>Docker Compose · Linux containers</span>
+      <span>Same-origin API · Server-Sent Events</span>
     </div>
     <div class="flow" role="group" aria-label="Explore each layer">
-      @for (layer of layers; track layer.name; let i = $index) {
+      @for (layer of layers(); track layer.name; let i = $index) {
         @if (i > 0) { <svg lucideArrowRight class="connector"></svg> }
         <button [attr.aria-pressed]="i === selected()" (click)="selected.set(i)" aria-controls="layer-detail">
           <span class="glyph">
@@ -64,7 +74,7 @@
       }
     </div>
     <div class="detail" id="layer-detail" aria-live="polite">
-      @for (layer of layers; track layer.name; let i = $index) {
+      @for (layer of layers(); track layer.name; let i = $index) {
         <div [class.selected]="selected() === i">
           <span class="tools"><b>{{ layer.name }} · </b>{{ layer.tools }}</span>
           <h3>{{ layer.headline }}</h3>
@@ -75,7 +85,7 @@
     <div class="stores">
       <div><svg lucideDatabase></svg>
         <div><h3>PostgreSQL 17 · Flyway</h3>
-          <p>Each request has a unique ID, provider, guest reference, state and timestamps. JDBC writes metadata without holding a transaction open during generation.</p>
+          <p>Each request has a unique ID, provider, guest reference, state and timestamps. JDBC writes this metadata without holding a transaction open while the reply streams.</p>
         </div>
       </div>
       <div><svg lucideTimer></svg>
@@ -87,15 +97,15 @@
   </section>
 
   <section class="evidence" aria-labelledby="evidence">
-    <div class="eyebrow">Verification</div>
-    <h2 id="evidence">Tested through the browser</h2>
-    <p>In a five-turn Chrome run, Gemma recalled a project codename after an unrelated question. Stop interrupted the fourth answer, and the next request succeeded. All five outcomes matched PostgreSQL.</p>
+    <div class="eyebrow">Historical results · December 16, 2026</div>
+    <h2 id="evidence">Local Gemma 3 12B benchmark</h2>
+    <p>In a five-turn Chrome test on an RTX 4070 Ti SUPER, Gemma recalled a project codename after an unrelated question. Stop interrupted the fourth answer, and the next request succeeded. All five outcomes matched PostgreSQL.</p>
     <dl>
       <div><dt>Warm first text</dt><dd>330–366 ms</dd></div>
       <div><dt>Cold first text</dt><dd>60.2 s</dd></div>
-      <div><dt>GPU memory in use</dt><dd>8.4 GB</dd></div>
+      <div><dt>GPU memory during test</dt><dd>8.4 GB</dd></div>
     </dl>
-    <small>Recorded on December 16, 2026 · RTX 4070 Ti SUPER · Gemma 3 12B · Warm timings from turns two and three</small>
+    <small>These measurements came from a local workstation. Warm timings cover turns two and three.</small>
   </section>
   <div class="tests">
     <svg lucideWaypoints></svg>

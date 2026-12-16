@@ -13,7 +13,7 @@ import {
 } from '@lucide/angular';
 import { bytes, context, download, Provider } from './conversation';
 import { Chat, HistoryStore, matches, titleFrom, Turn } from './history';
-import { bootstrap, ChatError, ReplyRequest, Unavailable } from './stream';
+import { bootstrap, ChatError, isHosted, ReplyRequest, Unavailable } from './stream';
 
 type Modal = 'rename' | 'delete' | 'clear' | 'keys';
 
@@ -45,6 +45,7 @@ export class App {
   private notification?: number;
 
   readonly history = inject(HistoryStore);
+  readonly hosted = isHosted();
   readonly query = signal('');
   readonly draft = signal('');
   readonly dark = signal(darkMode());
@@ -56,11 +57,11 @@ export class App {
   readonly provider = signal<Provider | null>(null);
   readonly checking = signal(false);
   readonly label = computed(() => {
-    if (this.checking()) return 'Checking local model…';
+    if (this.checking()) return 'Checking availability…';
     switch (this.provider()?.model) {
       case 'demo': return 'Demo · Fixed response';
       case 'gemma3:12b': return 'Gemma 3 12B · Local';
-      default: return 'Local server unavailable';
+      default: return 'Server unavailable';
     }
   });
   readonly charLimit = computed(() => this.provider()?.limits.maxMessageChars ?? 4000);
@@ -195,9 +196,9 @@ export class App {
     try {
       const info = await this.checkModel(active.signal);
       active.signal.throwIfAborted();
-      if (!info.available) throw new Unavailable('The local model is unavailable. Retry once it’s running.');
+      if (!info.available) throw new Unavailable('Chat is unavailable. Please try again later.');
       if (user.length > info.limits.maxMessageChars || bytes(user) > info.limits.maxInputBytes) {
-        throw new ChatError('This message exceeds the active model’s limits. Send a shorter message.');
+        throw new ChatError('This message exceeds the input limit. Send a shorter message.');
       }
       const messages = context(previous, user, info);
       this.skipped.set(messages.length < previous.length * 2 + 1);
@@ -213,7 +214,7 @@ export class App {
           this.provider.update(value => value && { ...value, available: false });
         }
         save(reply ? 'interrupted' : 'failed', error instanceof ChatError
-          ? error.message : 'Couldn’t connect to ModelPort. Check the local server and retry.');
+          ? error.message : 'Couldn’t connect to ModelPort. Check your connection and retry.');
       }
     } finally {
       this.request.set(null);

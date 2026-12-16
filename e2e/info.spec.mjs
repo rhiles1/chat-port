@@ -10,7 +10,7 @@ test('the overview works as a direct URL and a round trip from chat', async ({pa
   await expect(page.getByRole('heading', {name:'Inside ModelPort'})).toBeVisible();
   await expect(page.getByRole('status')).toHaveText('Demo ready');
   for (const [name, detail] of [
-    ['Angular 22','IndexedDB'], ['Nginx','buffering'], ['Spring Boot','CSRF'], ['Ollama','Server-Sent Events']
+    ['Angular 22','IndexedDB'], ['Nginx','buffering'], ['Spring Boot','CSRF'], ['Java demo','Server-Sent Events']
   ]) {
     const button = page.getByRole('button', {name:new RegExp(name)});
     await button.click();

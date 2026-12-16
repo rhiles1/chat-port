@@ -10,7 +10,10 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 @EnableScheduling
 public class ModelPort {
     @Bean
-    ChatProvider chatProvider(@Value("${modelport.model:demo}") String model) {
+    ChatProvider chatProvider(@Value("${modelport.model:demo}") String model, ChatOrigin origin) {
+        if (origin.hosted() && !"demo".equals(model)) {
+            throw new IllegalArgumentException("Hosted ModelPort requires the demo provider.");
+        }
         return switch (model) {
             case "demo" -> new DemoChatProvider();
             case OllamaChatProvider.MODEL -> new OllamaChatProvider();

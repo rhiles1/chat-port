@@ -162,8 +162,12 @@
           </div>
           <h1>Start a conversation</h1>
           @if (provider()?.model === 'demo') {
-            <p>Send any message to watch the demo reply stream in.</p>
-          } @else {
+            @if (hosted) {
+              <p>Send a sample message. This hosted demo streams the same reply every time.</p>
+            } @else {
+              <p>Send any message to watch the demo reply stream in.</p>
+            }
+          } @else if (provider()?.model === 'gemma3:12b') {
             <p>Ask a question or explore an idea on this device.</p>
           }
         </div>
@@ -176,7 +180,7 @@
         <p class="notice" role="alert">You’re offline. Reconnect to send a message.</p>
       } @else if (!checking() && !request() && !provider()?.available) {
         <p class="notice" role="status" data-testid="unavailable">
-          The local model isn’t ready.
+          {{ provider()?.model === 'gemma3:12b' ? 'The local model isn’t ready.' : 'Chat isn’t available.' }}
           <button class="recheck" (click)="refresh()" data-testid="refresh-provider">Check again</button>
         </p>
       }
