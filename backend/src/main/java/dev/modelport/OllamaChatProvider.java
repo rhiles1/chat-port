@@ -100,6 +100,8 @@ final class OllamaChatProvider implements ChatProvider {
                 boolean hasText = false;
                 while (!canceled.get() && frames.hasNextValue()) {
                     var frame = frames.nextValue();
+                    // Either read can unblock after cancellation with one last buffered frame.
+                    if (canceled.get()) return;
                     if (frame.has("error") || !MODEL.equals(frame.path("model").asString(""))
                             || !frame.path("done").isBoolean()) {
                         throw new IOException();
@@ -115,7 +117,7 @@ final class OllamaChatProvider implements ChatProvider {
                         if (!hasText || !("stop".equals(reason) || "length".equals(reason))) {
                             throw new IOException();
                         }
-                        receiver.accept(new Complete("length".equals(reason)));
+                        if (!canceled.get()) receiver.accept(new Complete("length".equals(reason)));
                         return;
                     }
                 }
