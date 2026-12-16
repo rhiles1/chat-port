@@ -1,17 +1,18 @@
 import { afterNextRender, Component, ElementRef, inject, Injector, OnDestroy, output, signal, viewChild } from '@angular/core';
 import {
   LucideArrowLeft, LucideChevronRight, LucideLogOut, LucideMail, LucideMonitor,
-  LucideMoon, LucideShieldCheck, LucideSun, LucideUpload, LucideX
+  LucideMoon, LucideSun, LucideUpload, LucideX
 } from '@lucide/angular';
 import { Workspace } from './account';
 import { Account, Bootstrap, ChatError, isHosted, SessionExpired } from './stream';
+import { verifyBrowser } from './turnstile';
 
 type Step = 'email' | 'code' | 'profile' | 'import';
 
 @Component({
   selector: 'mp-account-dialog',
   imports: [LucideArrowLeft, LucideChevronRight, LucideLogOut, LucideMail, LucideMonitor,
-    LucideMoon, LucideShieldCheck, LucideSun, LucideUpload, LucideX],
+    LucideMoon, LucideSun, LucideUpload, LucideX],
   templateUrl: './account-dialog.html',
   styleUrl: './account-dialog.scss'
 })
@@ -29,21 +30,28 @@ export class AccountDialog implements OnDestroy {
   readonly themes = ['light', 'dark', 'system'] as const;
   readonly error = signal('');
   readonly busy = signal(false);
+  readonly verifying = signal(false);
   readonly cooldown = signal(0);
+  private verification?: AbortController;
+  private readonly challenge = viewChild.required<ElementRef<HTMLElement>>('challenge');
   private timer?: number;
   private readonly ref = viewChild.required<ElementRef<HTMLDialogElement>>('panel');
   private readonly injector = inject(Injector);
 
-  ngOnDestroy(): void { window.clearInterval(this.timer); }
+  ngOnDestroy(): void {
+    this.verification?.abort();
+    window.clearInterval(this.timer);
+  }
 
   isOpen(): boolean { return this.ref().nativeElement.open; }
 
-  open(): void {
+  open(message = ''): void {
     const account = this.history.account();
     this.name.set(account?.displayName ?? '');
     this.theme.set(account?.theme ?? 'system');
     this.email.set('');
     this.show(account ? 'profile' : 'email');
+    this.error.set(message);
   }
 
   show(step: Step): void {
@@ -58,6 +66,7 @@ export class AccountDialog implements OnDestroy {
   }
 
   close(): void {
+    this.verification?.abort();
     if (this.isOpen()) this.ref().nativeElement.close();
     this.email.set('');
     this.code.set('');
@@ -88,17 +97,37 @@ export class AccountDialog implements OnDestroy {
     this.changed.emit(info);
   }
 
-  access(): void { void this.perform(async () => this.complete(await this.history.access())); }
-  logout(includeAccess = false): void {
+  google(): void {
     void this.perform(async () => {
-      this.complete(await this.history.logout());
-      if (includeAccess && this.hosted) location.assign('/cdn-cgi/access/logout');
+      location.assign(await this.history.google());
     });
+  }
+
+  logout(): void {
+    void this.perform(async () => this.complete(await this.history.logout()));
   }
 
   requestCode(): void {
     void this.perform(async () => {
-      await this.history.requestCode(this.email().trim());
+      const siteKey = this.history.turnstileSiteKey();
+      let token: string | undefined;
+      if (siteKey) {
+        const controller = new AbortController();
+        this.verification = controller;
+        this.verifying.set(true);
+        try {
+          const element = this.challenge().nativeElement;
+          token = await verifyBrowser(element, siteKey, controller.signal, 'email');
+          if (controller.signal.aborted) return;
+        } catch (error) {
+          if (controller.signal.aborted) return;
+          throw error;
+        } finally {
+          this.verification = undefined;
+          this.verifying.set(false);
+        }
+      }
+      await this.history.requestCode(this.email().trim(), token);
       this.show('code');
       this.cooldown.set(60);
       window.clearInterval(this.timer);
@@ -110,7 +139,10 @@ export class AccountDialog implements OnDestroy {
   }
 
   submit(): void {
-    if (this.step() === 'email') return this.requestCode();
+    if (this.step() === 'email') {
+      if (this.history.authEnabled() && this.email().trim()) this.requestCode();
+      return;
+    }
     void this.perform(async () => {
       switch (this.step()) {
         case 'code':

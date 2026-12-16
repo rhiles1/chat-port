@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { demo } from './providers.fixture';
 import { ReplyRequest } from './stream';
-import { verifyGuest } from './turnstile';
+import { verifyBrowser } from './turnstile';
 
 const sdkUrl = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
 const sdk = () => document.querySelector<HTMLScriptElement>('script[src="' + sdkUrl + '"]');
@@ -16,7 +16,7 @@ afterEach(() => {
 describe('guest verification', () => {
   it('loads the explicit SDK on demand and removes a compact challenge after success', async () => {
     const element = document.createElement('div');
-    const pending = verifyGuest(element, 'site-key', new AbortController().signal);
+    const pending = verifyBrowser(element, 'site-key', new AbortController().signal, 'guest');
     const script = sdk();
     expect(script).not.toBeNull();
     const render = vi.fn<NonNullable<Window['turnstile']>['render']>((host, options) => {
@@ -39,11 +39,11 @@ describe('guest verification', () => {
   it('removes the script on load failure and permits a fresh attempt', async () => {
     const element = document.createElement('div');
     const abort = new AbortController();
-    const pending = verifyGuest(element, 'site-key', abort.signal);
+    const pending = verifyBrowser(element, 'site-key', abort.signal, 'guest');
     sdk()!.dispatchEvent(new Event('error'));
     await expect(pending).rejects.toThrow('verification failed');
     expect(sdk()).toBeNull();
-    const next = verifyGuest(element, 'site-key', abort.signal);
+    const next = verifyBrowser(element, 'site-key', abort.signal, 'guest');
     expect(sdk()).not.toBeNull();
     abort.abort();
     await expect(next).rejects.toMatchObject({ name: 'AbortError' });
@@ -54,7 +54,7 @@ describe('guest verification', () => {
     const remove = vi.fn();
     vi.stubGlobal('turnstile', { render: () => 'challenge', remove });
     const abort = new AbortController();
-    const pending = verifyGuest(document.createElement('div'), 'site-key', abort.signal);
+    const pending = verifyBrowser(document.createElement('div'), 'site-key', abort.signal, 'guest');
     abort.abort();
     await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
     expect(remove).toHaveBeenCalledWith('challenge');

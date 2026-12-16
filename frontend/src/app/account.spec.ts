@@ -183,23 +183,111 @@ describe('account history', () => {
     expect(JSON.parse(String(http.mock.calls[3][1].body))).toEqual({ displayName: 'A', theme: 'system' });
   });
 
-  it('offers both sign-in methods and sends only an empty object to the Access shortcut', async () => {
+  it.each([true, false])('starts Google sign-in independently of email support (%s)', async authEnabled => {
     TestBed.configureTestingModule({ imports: [AccountDialog], providers: [Workspace] });
     const http = requests();
     const store = TestBed.inject(Workspace);
-    await store.apply({ ...guest, accessEmail: alice.email });
+    await store.apply({ ...guest, authEnabled, googleEnabled: true });
     const fixture = TestBed.createComponent(AccountDialog);
     await fixture.whenStable();
     const ui = fixture.nativeElement as HTMLElement;
-    expect(ui.querySelector('[data-testid="access-sign-in"]')?.textContent).toContain(alice.email);
-    expect(ui.querySelector('[data-testid="request-code"]')).toBeTruthy();
-    http.mockResolvedValueOnce(Response.json(signed));
-    await store.access();
-    expect(http.mock.calls[0][0]).toBe('/api/auth/access');
-    expect(http.mock.calls[0][1].body).toBe('{}');
+    expect(ui.querySelector('[data-testid="google-sign-in"] img')?.getAttribute('alt')).toBe('Sign in with Google');
+    expect(!!ui.querySelector('[data-testid="request-code"]')).toBe(authEnabled);
+    expect(ui.querySelector('[href="/privacy"]')).toBeTruthy();
+    const url = 'https://accounts.google.com/o/oauth2/v2/auth?client_id=test';
+    http.mockResolvedValueOnce(Response.json({ url }));
+    expect(await store.google()).toBe(url);
+    expect(http.mock.calls[0][0]).toBe('/api/auth/google');
+    expect(http.mock.calls[0][1]).toMatchObject({
+      method: 'POST', body: '{}', headers: { 'X-CSRF-Token': 'guest' }
+    });
   });
 
-  it('redirects to Cloudflare only after confirming app sign-out', async () => {
+  it.each([
+    'http://accounts.google.com/o/oauth2/v2/auth',
+    'https://accounts.google.com.evil.example/o/oauth2/v2/auth',
+    'https://accounts.google.com:4000/o/oauth2/v2/auth',
+    'https://accounts.google.com/redirect',
+    'https://user@accounts.google.com/o/oauth2/v2/auth',
+    'https://accounts.google.com/o/oauth2/v2/auth#fragment',
+    'javascript:alert(1)', null
+  ])('rejects an unexpected Google destination %j', async url => {
+    const http = requests();
+    const store = new Workspace();
+    await store.apply({ ...guest, googleEnabled: true });
+    http.mockResolvedValueOnce(Response.json({ url }));
+    await expect(store.google()).rejects.toThrow('safely');
+  });
+
+  it('verifies a fresh email token on request and resend without reusing it for code entry', async () => {
+    TestBed.configureTestingModule({ imports: [AccountDialog], providers: [Workspace] });
+    const http = requests();
+    const store = TestBed.inject(Workspace);
+    await store.apply({ ...guest, turnstileSiteKey: 'site-key' });
+    expect(() => store.requestCode(alice.email)).toThrow('browser verification');
+    expect(http).not.toHaveBeenCalled();
+    let count = 0;
+    const render = vi.fn<NonNullable<Window['turnstile']>['render']>((element, options) => {
+      options.callback('token-' + ++count);
+      return 'challenge-' + count;
+    });
+    const remove = vi.fn();
+    vi.stubGlobal('turnstile', { render, remove });
+    const fixture = TestBed.createComponent(AccountDialog);
+    await fixture.whenStable();
+    const dialog = fixture.componentInstance;
+    const panel = (fixture.nativeElement as HTMLElement).querySelector('dialog')!;
+    panel.open = true;
+    dialog.email.set(alice.email);
+    for (let i = 1; i <= 2; i++) {
+      http.mockResolvedValueOnce(new Response(null, { status: 202 }));
+      dialog.requestCode();
+      await vi.waitFor(() => expect(dialog.busy()).toBe(false));
+      expect(dialog.step()).toBe('code');
+      expect(render.mock.calls[i - 1][1]).toMatchObject({ action: 'email', sitekey: 'site-key' });
+      expect(remove).toHaveBeenCalledWith('challenge-' + i);
+      const [path, options] = http.mock.calls[i - 1];
+      expect(path).toBe('/api/auth/request');
+      expect(options.headers).toMatchObject({ 'X-Turnstile-Token': 'token-' + i, 'X-CSRF-Token': 'guest' });
+      expect(JSON.parse(String(options.body))).toEqual({ email: alice.email });
+    }
+    http.mockResolvedValueOnce(Response.json(signed));
+    await store.verify(alice.email, '012345');
+    expect(http.mock.calls[2][1].headers).not.toHaveProperty('X-Turnstile-Token');
+  });
+
+  it('keeps an email challenge failure recoverable without automatically requesting another code', async () => {
+    const http = requests();
+    const store = new Workspace();
+    await store.apply({ ...guest, turnstileSiteKey: 'site-key' });
+    http.mockResolvedValueOnce(Response.json({ code: 'verification_failed' }, { status: 403 }));
+    await expect(store.requestCode(alice.email, 'expired')).rejects.toThrow('Browser verification failed');
+    expect(http).toHaveBeenCalledTimes(1);
+  });
+
+  it('cancels an interactive email check when returning to guest chat', async () => {
+    TestBed.configureTestingModule({ imports: [AccountDialog], providers: [Workspace] });
+    const http = requests();
+    const store = TestBed.inject(Workspace);
+    await store.apply({ ...guest, turnstileSiteKey: 'site-key' });
+    const remove = vi.fn();
+    vi.stubGlobal('turnstile', { render: () => 'email-challenge', remove });
+    const fixture = TestBed.createComponent(AccountDialog);
+    await fixture.whenStable();
+    const dialog = fixture.componentInstance;
+    dialog.email.set(alice.email);
+    dialog.requestCode();
+    expect(dialog.verifying()).toBe(true);
+    dialog.close();
+    await vi.waitFor(() => expect(dialog.busy()).toBe(false));
+    expect(remove).toHaveBeenCalledWith('email-challenge');
+    expect(dialog.verifying()).toBe(false);
+    expect(dialog.email()).toBe('');
+    expect(dialog.error()).toBe('');
+    expect(http).not.toHaveBeenCalled();
+  });
+
+  it('ends only the ModelPort session', async () => {
     TestBed.configureTestingModule({ imports: [AccountDialog], providers: [Workspace] });
     const assign = vi.fn();
     vi.stubGlobal('location', { hostname: 'chat.example', assign });
@@ -212,17 +300,17 @@ describe('account history', () => {
     dialog.step.set('profile');
     await fixture.whenStable();
     const ui = fixture.nativeElement as HTMLElement;
-    expect(ui.querySelector('[data-testid="logout-access"]')).toBeTruthy();
+    expect(ui.querySelector('[data-testid="logout"]')).toBeTruthy();
     http.mockResolvedValueOnce(new Response(null, { status: 503 }));
-    dialog.logout(true);
+    dialog.logout();
     await vi.waitFor(() => expect(dialog.busy()).toBe(false));
     expect(assign).not.toHaveBeenCalled();
     http.mockResolvedValueOnce(Response.json(guest));
-    dialog.logout(true);
+    dialog.logout();
     await vi.waitFor(() => expect(dialog.busy()).toBe(false));
     expect(http.mock.calls[2][0]).toBe('/api/auth/logout');
     expect(http.mock.calls[2][1].method).toBe('POST');
-    expect(assign).toHaveBeenCalledWith('/cdn-cgi/access/logout');
+    expect(assign).not.toHaveBeenCalled();
   });
 
   it('requires reauthentication on a stale owner and never retries with another session', async () => {

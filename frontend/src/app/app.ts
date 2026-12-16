@@ -17,7 +17,7 @@ import {
 import { bytes, context, download, Provider } from './conversation';
 import { Chat, matches, titleFrom, Turn } from './history';
 import { Bootstrap, bootstrap, ChatError, isHosted, ReplyRequest, SessionExpired, Unavailable } from './stream';
-import { verifyGuest } from './turnstile';
+import { verifyBrowser } from './turnstile';
 
 type Modal = 'rename' | 'delete' | 'clear' | 'keys';
 
@@ -116,7 +116,17 @@ export class App {
       window.clearTimeout(this.notification);
       this.request()?.abort.abort();
     });
-    void this.refresh();
+    void this.refresh().then(() => {
+      if (this.destroyRef.destroyed) return;
+      const url = new URL(location.href);
+      const result = url.searchParams.get('signin');
+      if (result !== 'failed' && result !== 'cancelled') return;
+      url.searchParams.delete('signin');
+      window.history.replaceState(window.history.state, '', url);
+      this.accountDialog().open(result === 'cancelled'
+        ? 'Google sign-in was canceled. Try again or keep chatting as a guest.'
+        : 'We couldn’t sign you in with Google. Please try again or continue as a guest.');
+    });
   }
 
   private clearView(): void {
@@ -172,7 +182,7 @@ export class App {
   }
 
   refocus(): void {
-    if ((this.history.authEnabled() || this.history.accessEmail() || this.history.account())
+    if ((this.history.authEnabled() || this.history.googleEnabled() || this.history.account())
       && !this.accountDialog().busy() && !this.busy()) {
       void this.refresh(false);
     }
@@ -326,7 +336,7 @@ export class App {
       }, info, async siteKey => {
         this.verifying.set(true);
         try {
-          return await verifyGuest(this.challenge().nativeElement, siteKey, active.signal);
+          return await verifyBrowser(this.challenge().nativeElement, siteKey, active.signal, 'guest');
         } finally {
           this.verifying.set(false);
         }

@@ -18,7 +18,10 @@ a:focus-visible { outline: 2px solid var(--focus); outline-offset: 4px; }
   display: flex; align-items: center; justify-content: space-between;
   position: relative; padding: 50px 0 48px;
   p { max-width: 575px; font-size: 18px; margin: 17px 0 22px; }
+  p.guest { font-size: 15px; margin-top: -10px; }
 }
+.privacy { margin-top: 23px; color: var(--accent-text); font-size: 14px; font-weight: 620; }
+.privacy:hover { text-decoration: underline; }
 .stack {
   width: 39%; margin-right: 1%;
   background: radial-gradient(ellipse closest-side, #9660ff22, transparent);

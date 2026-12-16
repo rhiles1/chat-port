@@ -10,6 +10,18 @@ input { display: block; margin-top: 7px; font-size: 16px; font-weight: 440; }
 .wide { width: 100%; min-height: 44px; margin-top: 18px; padding: 10px; }
 .wide span { min-width: 0; }
 .secondary { border: 1px solid var(--border); }
+.google {
+  width: 100%; margin-top: 20px; min-height: 44px; background: #f2f2f2;
+  img { margin: 0; }
+  &:enabled:hover { background: #f2f2f2; box-shadow: 0 1px 5px #0002; }
+  &:disabled { opacity: .64; }
+}
+.links {
+  display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap;
+  margin-top: 12px; gap: 6px;
+  a { font-size: 13px; text-underline-offset: 2px; }
+}
+.challenge:not(:empty) { margin: 10px 0 0; }
 .divider {
   display: flex; align-items: center; margin-top: 20px; gap: 11px;
   color: var(--muted); font-size: 12px;
@@ -31,7 +43,6 @@ legend { margin: 0 0 6px; }
   button { text-align: left; padding: 8px; width: 100%; justify-content: flex-start; gap: 11px; min-height: 42px; }
   svg { width: 17px; height: 17px; color: var(--muted); }
   svg + svg { margin-left: auto; }
-  .access-note { font-size: 13px; margin: 0 6px 6px 36px; }
 }
 a { color: var(--accent-text); }
 .mailpit, .working, .danger { margin-top: 14px; text-align: center; font-size: 13px; }
