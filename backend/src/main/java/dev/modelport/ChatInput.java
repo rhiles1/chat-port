@@ -63,11 +63,16 @@ final class ChatInput {
                 throw ApiError.invalid("Alternate user and assistant roles, starting with user.");
             }
             String text = turn.get("content").asString();
-            if (text.isBlank() || text.length() > 4000 || (total += text.length()) > 16000) {
+            if (text.length() > 4000 || (total += text.length()) > 16000 || isBlank(text)) {
                 throw ApiError.invalid("Use nonblank messages up to 4000 characters and 16000 total.");
             }
             turns.add(new ChatProvider.Turn(role, text));
         }
         return List.copyOf(turns);
+    }
+
+    private static boolean isBlank(String text) {
+        // Browser trim also treats nonbreaking spaces and the byte order mark as whitespace.
+        return text.codePoints().allMatch(c -> Character.isWhitespace(c) || Character.isSpaceChar(c) || c == 0xfeff);
     }
 }

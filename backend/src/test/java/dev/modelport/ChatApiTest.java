@@ -216,6 +216,7 @@ class ChatApiTest {
                 BODY.replace("demo", "demo\",\"model\":\"demo"), BODY.replace("user", "system"),
                 BODY.replace("\"synthetic storage sentinel\"", "42"), BODY.replace("user", "assistant"),
                 BODY.replace("synthetic storage sentinel", "  "), BODY.replace("synthetic storage sentinel", "x".repeat(4001)),
+                BODY.replace("synthetic storage sentinel", "\u00a0\u202f\ufeff"),
                 BODY.replace("\"role\"", "\"flag\":true,\"role\""),
                 BODY.replace("\"model\"", "\"flag\":true,\"model\""), body(""), body(USER + "," + ASSISTANT),
                 body(USER + "," + USER + "," + USER), body(thirtyThree),
