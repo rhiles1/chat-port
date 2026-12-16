@@ -38,3 +38,7 @@ The initial recovery check could match an earlier reply. It now waits for the ex
 Cross-review findings are addressed above. Windows Chrome 158 at [localhost:8080](http://localhost:8080) showed the first chunk at 437 and 415 ms, finishing at 1253 and 1232 ms from each request. Reload and reopening preserved both replies. PostgreSQL recorded both request IDs as completed by demo (1cec12d2-bd22-44ea-839d-952451e0573f and eb1ecfcf-9110-465b-a9ac-bbcbd5d6f311). No external browser requests or page errors were observed. Repeated the README stop and start commands and confirmed both records persisted.
 
 The ledger refers to the tested source and verification runner at fbc1613. The handoff commit changes documentation and ledger only. Verify the final integration SHA and private status with `git rev-parse HEAD`, `git status -sb` and `gh repo view rhiles1/modelport --json visibility,defaultBranchRef`.
+
+## L0
+
+Before changes, Docker Compose reported four healthy services and the Windows Chrome smoke test rendered the demo in two turns at localhost:8080. Existing PostgreSQL records and the browser origin are preserved. The machine has a Ryzen 7 9700X, about 32 GB RAM, 288 GiB free and an RTX 4070 Ti SUPER (16 GB). Docker Desktop reported 16 CPUs and 15.2 GiB RAM. The GPU test exposed /dev/dxg. Ollama lists Gemma 3 12B, Q4_K_M, 8.2 GB, native 131072 context, Gemma Terms of Use. Reuse those files. Keep inference local and the original demo for regression testing.
