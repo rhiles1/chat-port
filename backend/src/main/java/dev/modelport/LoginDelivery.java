@@ -22,32 +22,33 @@ import tools.jackson.databind.json.JsonMapper;
 @Component
 final class LoginDelivery {
     private static final JsonMapper JSON = new JsonMapper();
-    private final String recipient;
+    private final boolean enabled;
     private final boolean localMail;
 
-    LoginDelivery(ChatOrigin origin, @Value("${modelport.mail.recipient:}") String recipient,
+    LoginDelivery(ChatOrigin origin, @Value("${modelport.mail.enabled:false}") boolean hostedMail,
                   @Value("${modelport.mailpit.url:}") String mailpit) {
         if (!mailpit.isEmpty() && (origin.hosted() || !"http://mailpit:8025".equals(mailpit))) {
             throw new IllegalArgumentException("Mailpit is restricted to the local development overlay.");
         }
         this.localMail = !mailpit.isEmpty();
-        this.recipient = origin.hosted() ? recipient.trim() : "";
+        this.enabled = localMail || (origin.hosted() && hostedMail);
     }
 
     boolean localMail() { return localMail; }
-    boolean enabled() { return localMail || !recipient.isEmpty(); }
-    boolean allowed(String email) { return localMail || (!recipient.isEmpty() && recipient.equals(email)); }
+    boolean enabled() { return enabled; }
 
     void send(String email, String code) {
-        if (!allowed(email) || !code.matches("[0-9]{6}")) throw ApiError.unavailable();
+        if (!enabled || !LoginCodes.normalize(email).equals(email) || !code.matches("[0-9]{6}")) {
+            throw ApiError.mailUnavailable();
+        }
         try {
             if (localMail) sendLocal(email, code);
             else sendHosted(email, code);
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
-            throw ApiError.unavailable();
+            throw ApiError.mailUnavailable();
         } catch (IOException | RuntimeException failed) {
-            throw ApiError.unavailable();
+            throw ApiError.mailUnavailable();
         }
     }
 

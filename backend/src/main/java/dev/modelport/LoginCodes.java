@@ -1,16 +1,12 @@
 package dev.modelport;
 
-import jakarta.annotation.PreDestroy;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.SecureRandom;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
-import java.util.concurrent.ArrayBlockingQueue;
-import java.util.concurrent.RejectedExecutionException;
-import java.util.concurrent.ThreadPoolExecutor;
-import java.util.concurrent.TimeUnit;
+import java.util.concurrent.Semaphore;
 import java.util.regex.Pattern;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
@@ -25,19 +21,25 @@ final class LoginCodes {
 
     // Reserve all limits in one operation. Issuance caps per 15 minutes apply
     // globally, per normalized address, and per browser in that order.
-    private static final DefaultRedisScript<Long> ISSUE = new DefaultRedisScript<>("""
-            if redis.call('exists', KEYS[1]) == 1 then return 0 end
+    private static final DefaultRedisScript<Long> RESERVE = new DefaultRedisScript<>("""
+            local cooldown = redis.call('ttl', KEYS[1])
+            local wait = cooldown >= 0 and math.max(1, cooldown) or 0
             local caps = {100, 5, 10}
             for i = 2, 4 do
-                if tonumber(redis.call('get', KEYS[i]) or '0') >= caps[i-1] then return 0 end
+                if tonumber(redis.call('get', KEYS[i]) or '0') >= caps[i-1] then
+                    wait = math.max(wait, 1, redis.call('ttl', KEYS[i]))
+                end
             end
+            if wait > 0 then return wait end
             for i = 2, 4 do
                 if redis.call('incr', KEYS[i]) == 1 then redis.call('expire', KEYS[i], 900) end
             end
             redis.call('set', KEYS[1], '1', 'EX', 60)
-            redis.call('hset', KEYS[5], 'browser', ARGV[1], 'proof', ARGV[2], 'remaining', 5)
-            redis.call('expire', KEYS[5], 600)
-            return 1
+            return 0
+            """, Long.class);
+    private static final DefaultRedisScript<Long> STORE = new DefaultRedisScript<>("""
+            redis.call('hset', KEYS[1], 'browser', ARGV[1], 'proof', ARGV[2], 'remaining', 5)
+            return redis.call('expire', KEYS[1], 600)
             """, Long.class);
     private static final DefaultRedisScript<Long> CONSUME = new DefaultRedisScript<>("""
             if redis.call('hget', KEYS[1], 'browser') ~= ARGV[1] then return 0 end
@@ -48,17 +50,12 @@ final class LoginCodes {
             if redis.call('hincrby', KEYS[1], 'remaining', -1) <= 0 then redis.call('del', KEYS[1]) end
             return 0
             """, Long.class);
-    private static final DefaultRedisScript<Long> DISCARD = new DefaultRedisScript<>("""
-            if redis.call('hget', KEYS[1], 'proof') == ARGV[1] then return redis.call('del', KEYS[1]) end
-            return 0
-            """, Long.class);
 
     private final StringRedisTemplate redis;
     private final LoginDelivery delivery;
     private final SecureRandom random = new SecureRandom();
     private final SecretKeySpec pepper;
-    private final ThreadPoolExecutor mail = new ThreadPoolExecutor(2, 2, 30, TimeUnit.SECONDS,
-            new ArrayBlockingQueue<>(32), Thread.ofPlatform().daemon().name("login-mail-", 0).factory());
+    private final Semaphore sendSlots = new Semaphore(4);
 
     LoginCodes(StringRedisTemplate redis, LoginDelivery delivery) {
         this.redis = redis;
@@ -89,44 +86,36 @@ final class LoginCodes {
     }
 
     void request(String email, String csrf) {
-        if (!delivery.enabled()) throw ApiError.unavailable();
-        String address = mac("address:" + email);
-        String browser = mac("browser:" + csrf);
-        String code = String.format(Locale.ROOT, "%06d", random.nextInt(1_000_000));
-        String proof = mac(address + browser + code);
-        String key = "mp:otp:" + address;
-        List<String> keys = List.of("mp:resend:" + address, "mp:mail:total", "mp:mail:address:" + address,
-                "mp:mail:browser:" + browser, key);
-        if (!Long.valueOf(1).equals(redis.execute(ISSUE, keys, browser, proof))) return;
-        // Never reveal address eligibility or mail service timing in the HTTP response.
+        if (!delivery.enabled() || !sendSlots.tryAcquire()) throw ApiError.mailUnavailable();
         try {
-            mail.execute(() -> {
-                try {
-                    if (delivery.allowed(email)) delivery.send(email, code);
-                    else discard(key, proof);
-                } catch (RuntimeException unavailable) {
-                    discard(key, proof);
-                }
-            });
-        } catch (RejectedExecutionException busy) {
-            discard(key, proof);
+            String address = mac("address:" + email);
+            String browser = mac("browser:" + csrf);
+            List<String> keys = List.of("mp:resend:" + address, "mp:mail:total", "mp:mail:address:" + address,
+                    "mp:mail:browser:" + browser);
+            Long retryAfter = redis.execute(RESERVE, keys);
+            if (retryAfter == null) throw ApiError.mailUnavailable();
+            if (retryAfter > 0) throw ApiError.mailThrottled(retryAfter);
+            // Charge failures against the limits. Replace this browser's proof only
+            // once the sender acknowledges the message, preserving pending codes.
+            String code = String.format(Locale.ROOT, "%06d", random.nextInt(1_000_000));
+            delivery.send(email, code);
+            if (!Long.valueOf(1).equals(redis.execute(STORE, challenge(address, browser),
+                    browser, mac(address + browser + code)))) throw ApiError.mailUnavailable();
+        } finally {
+            sendSlots.release();
         }
     }
 
-    private void discard(String key, String proof) {
-        try {
-            redis.execute(DISCARD, List.of(key), proof);
-        } catch (RuntimeException unavailable) {
-            // The Redis expiry still bounds the lifetime of an undelivered challenge.
-        }
+    private List<String> challenge(String address, String browser) {
+        return List.of("mp:otp:" + mac(address + browser));
     }
 
     void verify(String email, String code, String csrf) {
         String address = mac("address:" + email);
         String browser = mac("browser:" + csrf);
         if (!delivery.enabled() || !code.matches("[0-9]{6}")
-                || !Long.valueOf(1).equals(redis.execute(CONSUME, List.of("mp:otp:" + address),
-                        browser, mac(address + browser + code))) || !delivery.allowed(email)) {
+                || !Long.valueOf(1).equals(redis.execute(CONSUME, challenge(address, browser),
+                        browser, mac(address + browser + code)))) {
             throw new ApiError(401, "invalid_code", "The code is invalid or has expired.");
         }
     }
@@ -139,10 +128,5 @@ final class LoginCodes {
         } catch (GeneralSecurityException unsupported) {
             throw new IllegalStateException("Login verification unavailable.");
         }
-    }
-
-    @PreDestroy
-    void stop() {
-        mail.shutdownNow();
     }
 }
