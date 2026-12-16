@@ -224,5 +224,15 @@
     "evidence": "docs/progress.md#a5",
     "lastVerifiedRevision": "167c31b050cf2731479abcae092e73d1ba401232",
     "next": "Keep the reload, rapid-selection and account separation tests in the release suite."
+  },
+  {
+    "id": "P2",
+    "goal": "Serve the ModelPort technical résumé as a two-page inline PDF at /info",
+    "dependsOn": ["P1", "A5"],
+    "status": "verified",
+    "role": "master",
+    "evidence": "docs/progress.md#p2",
+    "lastVerifiedRevision": "5778b4cf32aff2840e6fff979b50691e935afd43",
+    "next": "Update the dated source and PDF together when the hosted stack changes."
   }
 ]

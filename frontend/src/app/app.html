@@ -113,8 +113,8 @@
       <strong>ModelPort</strong>
     }
     <div class="tools">
-      <a routerLink="/info" class="icon" aria-label="Tech stack" title="Tech stack"
-         [target]="busy() || draft() || history.unsaved() ? '_blank' : '_self'" rel="noopener">
+      <a href="/info" type="application/pdf" class="icon" aria-label="Tech stack"
+         title="Technical résumé (PDF)" target="_blank" rel="noopener">
         <svg lucideLayers></svg>
       </a>
       <button class="icon" [attr.aria-label]="dark() ? 'Use light mode' : 'Use dark mode'"

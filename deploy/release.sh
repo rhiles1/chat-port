@@ -62,9 +62,19 @@ def get(path):
     finally:
         conn.close()
 
+headers, page = get("/")
+if headers.get_content_type() != "text/html" or b"mp-shell" not in page:
+    sys.exit("chat check failed")
+
+# The same activation path also handles rollback to releases with an Angular overview.
 headers, page = get("/info")
-if headers.get_content_type() != "text/html" or b"ModelPort" not in page:
-    sys.exit("info check failed")
+nginx = Path(sys.argv[2]).parent / "ops" / "hosted-nginx.conf"
+if "ModelPort-Technical-Resume.pdf" in nginx.read_text():
+    if (headers.get_content_type() != "application/pdf" or headers.get_content_disposition() != "inline"
+            or not page.startswith(b"%PDF-") or not page.rstrip().endswith(b"%%EOF")):
+        sys.exit("technical resume check failed")
+elif headers.get_content_type() != "text/html" or b"ModelPort" not in page:
+    sys.exit("legacy info check failed")
 headers, raw = get("/api/bootstrap")
 body = json.loads(raw)
 if body.get("model") != "demo" or body.get("available") is not True or not body.get("csrfToken") or not body.get("turnstileSiteKey"):

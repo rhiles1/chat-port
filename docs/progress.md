@@ -120,3 +120,11 @@ Tests cover first-time sign-in, cooldowns, independent browsers, bounded deliver
 At 167c31b, Account settings keeps the signed-in address, Appearance and Sign out. The profile editor and guest import flow are removed. Theme selection previews immediately, saves without a submit button and preserves any existing display name. Failed writes restore the last saved preference. A change of account discards any queued choice.
 
 All 63 Angular tests and the production build passed. An isolated Chromium check at widths of 320, 375 and 1366 pixels used a delayed account response. The dialog fit at all three sizes, rapid changes sent only the first and final choices, and the final choice persisted after closing and reloading. The Mailpit browser test checks persistence with a second browser and verifies that guest history stays separate.
+
+## P2
+
+At 5778b4c, NGINX serves the [technical résumé](../frontend/public/ModelPort-Technical-Resume.pdf) directly at `/info` and `/info/`. Page one covers the Angular and Spring Boot application, HTTP streaming, storage and sign-in. Page two covers the deployed EC2 instance, Cloudflare Tunnel, NGINX, containers, CI/CD, monitoring and PostgreSQL recovery. The [source](build_resume.py) and the [rebuild instructions](../README.md#update-the-technical-résumé) are in the repository.
+
+Two builds produced identical bytes. Poppler rendered both pages for review. Text extraction confirmed the stack, page bounds, links and bookmarks. The local web server returned the full file, HEAD metadata and 206 byte ranges. Chromium opened the PDF from chat and the mobile privacy notice, preserving an unsent draft without posting a request.
+
+A separate hosted Compose fixture passed the PDF, bootstrap and sign-in checks. The activation check passed against that fixture and the preceding HTML release on the live host. The deployment script supports both formats so reverting the release also restores its previous overview.

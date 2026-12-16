@@ -2,7 +2,6 @@ import {
   afterNextRender, Component, computed, DestroyRef, effect, ElementRef, inject, Injector, signal, viewChild
 } from '@angular/core';
 import { CdkTrapFocus } from '@angular/cdk/a11y';
-import { RouterLink } from '@angular/router';
 import { darkMode } from './theme';
 import { AccountDialog } from './account-dialog';
 import { fits, VersionConflict, Workspace } from './account';
@@ -27,7 +26,7 @@ type Modal = 'rename' | 'delete' | 'clear' | 'keys';
   providers: [Workspace],
   imports: [
     AccountDialog, LucideArchive, LucideSettings, LucideUserRound,
-    CdkMenu, CdkMenuItem, CdkMenuTrigger, CdkTrapFocus, RouterLink, LucideLayers,
+    CdkMenu, CdkMenuItem, CdkMenuTrigger, CdkTrapFocus, LucideLayers,
     LucideArrowDown, LucideArrowUp, LucideBraces, LucideCopy, LucideEllipsis,
     LucideFileText, LucideKeyboard, LucideMessageSquare,
     LucideMoon, LucidePanelLeft, LucidePencil, LucideSquarePen,
