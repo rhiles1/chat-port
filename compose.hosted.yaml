@@ -27,9 +27,16 @@ services:
       - /etc/modelport/accounts.env
     environment:
       MODELPORT_MODEL: demo
+      SPRING_CONFIG_IMPORT: configtree:/run/modelport/,configtree:/run/google/
       MODELPORT_TURNSTILE_SITEKEY: ${MODELPORT_TURNSTILE_SITEKEY:?Missing Turnstile site key}
       MODELPORT_PUBLIC_HOST: ${MODELPORT_PUBLIC_HOST:?Set the bare public DNS hostname}
     volumes:
+      - type: bind
+        source: /etc/modelport/google
+        target: /run/google
+        read_only: true
+        bind:
+          create_host_path: false
       - /etc/modelport/turnstile:/run/secrets/turnstile:ro
       - /run/modelport-mail:/run/modelport-mail:ro
 
