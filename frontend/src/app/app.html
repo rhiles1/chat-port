@@ -1,0 +1,242 @@
+@if (drawer()) {
+  <button class="scrim" aria-label="Close history" tabindex="-1" (click)="toggleSidebar()"></button>
+}
+@if (sidebar()) {
+  <aside [cdkTrapFocus]="mobile()" [cdkTrapFocusAutoCapture]="mobile()" aria-label="Conversations">
+    <div class="brand">
+      <img src="/mark.svg" width="31" height="31" alt="">
+      ModelPort
+      <button #toggle class="icon" title="Close sidebar" aria-label="Close sidebar"
+        data-testid="sidebar-toggle" (click)="toggleSidebar()">
+        <svg lucidePanelLeft></svg>
+      </button>
+    </div>
+    <button class="primary new" data-testid="new-chat" (click)="open(null)" [disabled]="request()">
+      <svg lucidePlus></svg> New chat
+    </button>
+    <label class="search">
+      <svg lucideSearch></svg>
+      <input #search type="search" aria-label="Search chats" placeholder="Search chats"
+        [value]="query()" (input)="query.set(search.value)" data-testid="search">
+      @if (!query()) { <kbd>Ctrl K</kbd> }
+    </label>
+    <h2>Recent chats</h2>
+    <nav aria-label="Recent chats">
+      @for (chat of filtered(); track chat.id) {
+        <button data-testid="conversation" [attr.aria-current]="chat.id === history.selected() ? 'page' : null"
+          [disabled]="request()" [title]="chat.title" (click)="open(chat.id)">
+          <svg lucideMessageSquare></svg><span dir="auto">{{ chat.title }}</span>
+        </button>
+      } @empty {
+        <div class="empty">
+          <svg lucideMessagesSquare></svg>
+          @if (query()) {
+            <strong>No chats found</strong>
+            <span>Try another search.</span>
+          } @else {
+            <strong>No chats yet</strong>
+            <span>Your chats will appear here.</span>
+          }
+        </div>
+      }
+    </nav>
+    @if (history.chats().length) {
+      <button class="clear" data-testid="clear-history" (click)="show('clear')" [disabled]="request()">
+        <svg lucideTrash></svg>Clear history
+      </button>
+    }
+    <footer>
+      <svg lucideLaptopMinimal></svg>
+      <div>
+        <strong>On this device</strong>
+        <p>{{ history.unavailable() ? 'Storage unavailable. New messages may be lost on refresh.'
+          : 'Chat history is saved only in this browser.' }}</p>
+      </div>
+    </footer>
+  </aside>
+}
+
+<main [attr.inert]="drawer() ? '' : null" [class.started]="history.current()">
+  <header>
+    @if (!sidebar()) {
+      <button #toggle class="icon" title="Open sidebar" aria-label="Open sidebar"
+        data-testid="sidebar-toggle" (click)="toggleSidebar()"><svg lucidePanelLeft></svg></button>
+    }
+    @if (history.current(); as chat) {
+      <strong data-testid="chat-title" dir="auto">{{ chat.title }}</strong>
+      <button class="icon" title="Chat actions" aria-label="Chat actions" [disabled]="request()"
+        data-testid="chat-actions" [cdkMenuTriggerFor]="actions"><svg lucideEllipsis></svg></button>
+      <ng-template #actions>
+        <div cdkMenu class="menu">
+          <button cdkMenuItem data-testid="rename" (cdkMenuItemTriggered)="show('rename')">
+            <svg lucidePencil></svg>Rename
+          </button>
+          <button cdkMenuItem data-testid="export-md" (cdkMenuItemTriggered)="download(chat, 'md')">
+            <svg lucideFileText></svg>Export Markdown
+          </button>
+          <button cdkMenuItem data-testid="export-json" (cdkMenuItemTriggered)="download(chat, 'json')">
+            <svg lucideBraces></svg>Export JSON
+          </button>
+          <button cdkMenuItem class="danger" data-testid="delete" (cdkMenuItemTriggered)="show('delete')">
+            <svg lucideTrash></svg>Delete chat
+          </button>
+        </div>
+      </ng-template>
+    } @else if (!sidebar()) {
+      <strong>ModelPort</strong>
+    }
+    <div class="tools">
+      <button class="icon keys" aria-label="Keyboard shortcuts" title="Keyboard shortcuts" (click)="show('keys')">
+        <svg lucideKeyboard></svg>
+      </button>
+      <button class="icon" [attr.aria-label]="dark() ? 'Use light mode' : 'Use dark mode'"
+        [title]="dark() ? 'Use light mode' : 'Use dark mode'" data-testid="theme" (click)="switchTheme()">
+        @if (dark()) { <svg lucideSun></svg> } @else { <svg lucideMoon></svg> }
+      </button>
+    </div>
+  </header>
+
+  @if (history.current(); as chat) {
+    <section class="feed" role="log" aria-label="Conversation" #pane (scroll)="trackScroll(pane)">
+      <div class="column">
+        @for (turn of chat.turns; track $index; let last = $last) {
+          <article>
+            <p class="bubble" dir="auto" data-testid="user-message">{{ turn.user }}</p>
+            <div class="sender">
+              <img src="/mark.svg" alt="" width="23" height="23">ModelPort
+            </div>
+            @if (turn.reply) {
+              <p class="reply" data-testid="assistant-message" [class.typing]="turn.state === 'pending'"
+                dir="auto">{{ turn.reply }}</p>
+            } @else if (turn.state === 'pending') {
+              <div class="loading" role="status" aria-label="Waiting for reply"><i></i><i></i><i></i></div>
+            }
+            @if (turn.state === 'stopped') {
+              <p class="status" data-testid="stopped">Stopped</p>
+            } @else if (turn.state === 'interrupted') {
+              <p class="status" data-testid="interrupted">Reply interrupted</p>
+            }
+            @if (turn.error) {
+              <p class="danger" data-testid="error" role="alert">{{ turn.error }}</p>
+            }
+            @if (turn.state !== 'pending') {
+              <div class="actions">
+                @if (turn.reply) {
+                  <button data-testid="copy" class="icon" title="Copy reply" aria-label="Copy reply"
+                    (click)="copy(turn.reply)"><svg lucideCopy></svg></button>
+                }
+                @if (last) {
+                  <button data-testid="retry" class="retry" title="Retry" [disabled]="offline()"
+                    (click)="submit(true)"><svg lucideRotateCcw></svg>Retry</button>
+                }
+              </div>
+            }
+          </article>
+        }
+      </div>
+    </section>
+  }
+  <section class="dock">
+    <div class="column">
+      @if (!history.current()) {
+        <div class="welcome">
+          <div class="illustration" aria-hidden="true">
+            <svg viewBox="0 0 200 106" fill="none">
+              <ellipse cx="100" cy="54" rx="89" ry="30" transform="rotate(-15 100 54)" stroke="currentColor" stroke-dasharray="3 4"/>
+              <path fill="currentColor" d="M34 20q0 8 8 8-8 0-8 8 0-8-8-8 8 0 8-8M166 64q0 11 11 11-11 0-11 11 0-11-11-11 11 0 11-11"/>
+              <circle cx="46" cy="87" r="3" fill="currentColor"/>
+              <circle cx="145" cy="17" r="3" fill="currentColor"/>
+            </svg>
+            <img src="/mark.svg" alt="" width="76" height="76">
+          </div>
+          <h1>Start a conversation</h1>
+          <p>Send any message to watch the demo reply stream in.</p>
+        </div>
+      } @else if (!atBottom()) {
+        <button class="jump icon" aria-label="Jump to latest reply" (click)="scrollToEnd()">
+          <svg lucideArrowDown></svg>
+        </button>
+      }
+      @if (offline()) {
+        <p class="notice" role="alert">You’re offline. Reconnect to send a message.</p>
+      }
+      @if (history.unavailable()) {
+        <p class="notice" role="alert">Browser storage unavailable. Changes may be lost on refresh.</p>
+      }
+      @if (skipped()) {
+        <p class="notice">Some older or unfinished turns were left out of this request.</p>
+      }
+      <div class="composer">
+        <textarea #composer data-testid="composer" aria-label="Message" placeholder="Message ModelPort…"
+          rows="2" [value]="draft()" (input)="draft.set(composer.value)" dir="auto"
+          [attr.aria-invalid]="draft().length > 4000" (keydown)="onEnter($event)"></textarea>
+        <div class="bar">
+          <span class="provider">
+            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 20 20" fill="none"
+              stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round">
+              <path d="m2 6 8-4 8 4-8 4zM2 10l8 4 8-4M2 14l8 4 8-4"/>
+            </svg>Demo · Fixed response</span>
+          @if (draft().length > 3500) {
+            <span class="counter" [class.danger]="draft().length > 4000" role="status">{{ draft().length }}/4000</span>
+          }
+          @if (request()) {
+            <button class="send stop" data-testid="stop" aria-label="Stop" title="Stop" (click)="stop()">
+              <svg lucideSquare fill="currentColor"></svg>
+            </button>
+          } @else {
+            <button class="send" data-testid="send" aria-label="Send" title="Send" [disabled]="!sendable()"
+              (click)="submit()"><svg lucideArrowUp></svg></button>
+          }
+        </div>
+      </div>
+      <p class="hint"><kbd>Enter</kbd> to send <span>·</span> <kbd>Shift + Enter</kbd> for a new line</p>
+      <p class="device">History stays in this browser.</p>
+    </div>
+  </section>
+</main>
+
+@if (toast()) { <div class="toast" role="status">{{ toast() }}</div> }
+
+<dialog #dialog aria-labelledby="dialogTitle">
+  <form (submit)="$event.preventDefault(); confirm()">
+    <button class="icon close" aria-label="Close" type="button" (click)="dialog.close()"><svg lucideX></svg></button>
+    @switch (modal()) {
+      @case ('rename') {
+        <h2 id="dialogTitle">Rename chat</h2>
+        <input #renameInput data-testid="rename-input" maxlength="100" required aria-label="Chat title"
+          [value]="name()" (input)="name.set(renameInput.value)">
+      }
+      @case ('delete') {
+        <h2 id="dialogTitle">Delete chat?</h2>
+        <p>“{{ history.current()?.title }}” will be removed from this browser. This can’t be undone.</p>
+      }
+      @case ('clear') {
+        <h2 id="dialogTitle">Clear history?</h2>
+        <p>All chats in this browser will be permanently deleted.</p>
+      }
+      @case ('keys') {
+        <h2 id="dialogTitle">Keyboard shortcuts</h2>
+        <dl>
+          <dt>Send</dt><dd>Enter</dd>
+          <dt>New line</dt><dd>Shift + Enter</dd>
+          <dt>Stop reply</dt><dd>Esc</dd>
+          <dt>Search chats</dt><dd>Ctrl + K</dd>
+          <dt>Toggle sidebar</dt><dd>Ctrl + B</dd>
+          <dt>New chat</dt><dd>Ctrl + Shift + O</dd>
+          <dt>Shortcuts</dt><dd>Ctrl + /</dd>
+        </dl>
+        <p>On Mac, use ⌘ in place of Ctrl.</p>
+      }
+    }
+    @if (modalError()) { <p role="alert" class="danger">{{ modalError() }}</p> }
+    @if (modal() !== 'keys') {
+      <div class="dialog-actions">
+        <button type="button" (click)="dialog.close()">Cancel</button>
+        <button type="submit" data-testid="confirm" class="primary" [class.destructive]="modal() !== 'rename'"
+          [disabled]="modal() === 'rename' && !name().trim()">
+          {{ modal() === 'rename' ? 'Save' : modal() === 'delete' ? 'Delete chat' : 'Clear history' }}
+        </button>
+      </div>
+    }
+  </form>
+</dialog>
