@@ -25,9 +25,9 @@ APPLICATION = [
          "views on demand. CDK manages menus and focus, Lucide supplies icons, and idb stores "
          "guest chats in IndexedDB. BroadcastChannel syncs sign-out across tabs."),
         ("Java service", "Java 25  ·  Spring Boot 4.0.10  ·  Spring MVC  ·  Maven",
-         "Embedded Tomcat serves the Spring MVC API on Eclipse Temurin. The ChatProvider "
-         "interface gives the Java demo and the Ollama adapter a common contract for streaming "
-         "and cancellation. Jackson maps JSON to Java records."),
+         "Embedded Tomcat serves the API on Eclipse Temurin. Jackson maps JSON to Java records. "
+         "The demo provider streams a fixed greeting through the ChatProvider interface. Each "
+         "request has its own cancellation and completion handlers."),
         ("Persistence", "PostgreSQL 17.9  ·  Spring JDBC  ·  HikariCP  ·  Flyway",
          "Six Flyway migrations define accounts, conversations and request records. JdbcTemplate "
          "queries filter chats by user ID. Version checks prevent stale tabs from overwriting edits. "
@@ -59,38 +59,43 @@ APPLICATION = [
 
 OPERATIONS = [
     ("AWS infrastructure", [
-        ("Virtual server", "Amazon EC2  ·  t3.small  ·  Amazon Linux 2023  ·  us-east-2",
-         "One x86-64 instance runs the public demo with 2 vCPUs, 2 GiB of memory and an "
-         "encrypted 30 GiB gp3 EBS volume. An outbound Cloudflare Tunnel reaches the host "
-         "without opening inbound ports."),
-        ("Containers", "Docker Engine 25  ·  Docker Compose  ·  NGINX 1.30",
-         "Compose runs four containers for NGINX, Spring Boot, PostgreSQL and Redis. "
-         "NGINX serves Angular and this PDF, rate-limits requests and forwards SSE without buffering."),
+        ("Virtual server", "Amazon EC2  ·  Amazon Linux 2023  ·  Amazon EBS  ·  us-east-2",
+         "The public site runs on a t3.small instance with 2 vCPUs and 2 GiB of memory. "
+         "An encrypted 30 GiB gp3 volume holds the database and application files."),
+        ("Reverse proxy", "Cloudflare Tunnel  ·  NGINX 1.30  ·  HTTPS",
+         "Cloudflare routes traffic through an outbound tunnel to NGINX. The proxy serves Angular, "
+         "limits requests by visitor and forwards Spring’s event stream without buffering. "
+         "Separate limits protect sign-in, email delivery and the Google callback."),
+        ("Containers", "Docker Engine 25  ·  Docker Compose  ·  Linux networking",
+         "Compose runs NGINX, Spring Boot, PostgreSQL and Redis in four containers. Only NGINX "
+         "publishes a port, bound to the host’s loopback interface. Docker DNS resolves the API "
+         "by service name when a deployment replaces the container."),
         ("Provisioning", "Terraform  ·  Ansible  ·  AWS IAM  ·  Parameter Store",
          "Terraform defines the network, instance, roles and storage. Ansible installs Docker and "
          "configures systemd services. The host loads encrypted secrets from Parameter Store."),
-        ("Operations", "Amazon CloudWatch  ·  Amazon S3  ·  AWS Budgets",
-         "CloudWatch tracks CPU and EC2 status checks. AWS Budgets monitors spending. "
-         "A daily timer backs up PostgreSQL to encrypted S3 storage with a 14-day expiration "
-         "policy. A restore test verified the saved records."),
     ]),
-    ("Build, release and verification", [
-        ("CI/CD", "GitHub Actions  ·  OpenID Connect  ·  Amazon ECR  ·  Systems Manager",
-         "After tests pass on main, GitHub assumes an AWS role and publishes images to a private "
-         "registry. Systems Manager deploys the exact image digests from an S3 release bundle. "
-         "Failed health checks trigger a rollback attempt."),
+    ("Continuous integration and delivery", [
         ("Test suite", "JUnit Jupiter  ·  Mockito  ·  Vitest  ·  Playwright  ·  Mailpit",
-         "Isolated Compose tests exercise real PostgreSQL and Redis. Chromium tests cover streamed "
-         "replies, cancellation, outage recovery, email codes and chat history across browsers."),
-        ("Kubernetes lab", "Helm  ·  kind  ·  kubectl",
-         "A disposable local Kubernetes cluster verifies the Helm chart, stream, session and database "
-         "writes. The AWS host runs Docker Compose."),
+         "GitHub Actions runs Java and Angular tests on Ubuntu 24.04. Chromium tests exercise "
+         "streaming, cancellation and outage recovery against PostgreSQL and Redis. Mailpit "
+         "captures sign-in codes for tests that verify synced history across browsers."),
+        ("Build", "GitHub Actions  ·  OpenID Connect  ·  Amazon ECR",
+         "After tests pass on main, GitHub uses OIDC to assume an AWS role. It publishes the web "
+         "and API images to a private registry, tags them by commit and records their digests "
+         "alongside the Compose and NGINX files in an S3 release bundle."),
+        ("Deployment", "AWS Systems Manager  ·  Run Command  ·  Bash  ·  Python",
+         "Systems Manager deploys the exact image digests to EC2. The release script checks the "
+         "containers, chat page, PDF, API and sign-in settings. If activation fails, it attempts to "
+         "restore the previous release."),
     ]),
-    ("Local inference", [
-        ("GPU runtime", "Gemma 3 12B  ·  Ollama 0.40  ·  NVIDIA RTX 4070 Ti SUPER",
-         "A Java virtual thread reads newline-delimited JSON from Ollama’s /api/chat endpoint "
-         "using the JDK HTTP client. Jackson parses each update before Spring sends it as SSE. "
-         "The local model uses Q4_K_M quantization and an 8,192-token context."),
+    ("Operations and recovery", [
+        ("Monitoring", "Amazon CloudWatch  ·  AWS Budgets",
+         "CloudWatch alarms track CPU utilization and EC2 status checks. AWS Budgets tracks "
+         "monthly spending. Docker health checks report the state of each service."),
+        ("Backups", "PostgreSQL 17  ·  pg_dump  ·  pg_restore  ·  Amazon S3",
+         "A daily systemd timer backs up PostgreSQL to encrypted S3 storage. The backup script "
+         "checks the archive before upload. A 14-day lifecycle rule expires old backups. A restore "
+         "test verified that the saved records could be recovered."),
     ]),
 ]
 
@@ -244,8 +249,8 @@ def build():
     c.setViewerPreference("DisplayDocTitle", "true")
 
     header(c, 1, "Full-stack chat application")
-    intro = ("ModelPort streams replies in the browser and syncs signed-in conversations across devices. "
-             "The AWS demo streams a fixed Java greeting. The local build runs Gemma 3 12B through Ollama.")
+    intro = ("ModelPort is a browser-based chat app hosted on AWS. Guests can start a conversation immediately. "
+             "Signing in with Google or an email code keeps chat history in sync across devices.")
     lines = simpleSplit(intro, "Text", 11.3, RIGHT - LEFT)
     for i, text in enumerate(lines):
         write(c, LEFT, 114 + 15 * i, text, "Text", 11.3)
@@ -253,17 +258,7 @@ def build():
     footer(c, 1)
 
     header(c, 2, "Infrastructure and delivery")
-    rows(c, OPERATIONS, 123, 661)
-    line(c, LEFT, 679, RIGHT)
-    write(c, LEFT, 697, "First visible text", "Bold", 10.7, TEAL)
-    write(c, COLUMN, 697, "60.17 s cold     /     330 ms and 366 ms warm", "Medium", 11.5, NAVY)
-    note = ("Chrome on Windows recorded the time to first text for three local replies. PostgreSQL "
-            "confirmed all five requests in the run, including a cancellation and the next reply.")
-    lines = simpleSplit(note, "Text", 10, RIGHT - COLUMN)
-    if len(lines) > 2:
-        raise ValueError("Benchmark overlaps footer")
-    for i, text in enumerate(lines):
-        write(c, COLUMN, 712 + i * 13, text, "Text", 10)
+    rows(c, OPERATIONS, 123, 718)
     footer(c, 2)
     c.save()
 
