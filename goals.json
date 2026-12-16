@@ -213,6 +213,16 @@
     "role": "master",
     "evidence": "docs/progress.md#a4",
     "lastVerifiedRevision": "0a2eff333b5b033913018e40ff99ed972c3ac50b",
-    "next": "Confirm a sign-in request through the hosted site and check SES delivery metrics."
+    "next": "Monitor delivery health and keep guest and account sessions separate."
+  },
+  {
+    "id": "A5",
+    "goal": "Simplify account settings and save appearance automatically",
+    "dependsOn": ["A4"],
+    "status": "verified",
+    "role": "master",
+    "evidence": "docs/progress.md#a5",
+    "lastVerifiedRevision": "167c31b050cf2731479abcae092e73d1ba401232",
+    "next": "Keep the reload, rapid-selection and account separation tests in the release suite."
   }
 ]

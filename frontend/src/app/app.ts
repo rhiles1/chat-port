@@ -1,5 +1,5 @@
 import {
-  afterNextRender, Component, computed, DestroyRef, ElementRef, inject, Injector, signal, viewChild
+  afterNextRender, Component, computed, DestroyRef, effect, ElementRef, inject, Injector, signal, viewChild
 } from '@angular/core';
 import { CdkTrapFocus } from '@angular/cdk/a11y';
 import { RouterLink } from '@angular/router';
@@ -63,7 +63,13 @@ export class App {
   readonly busy = computed(() => !!this.request() || this.checking() || this.updating());
   readonly query = signal('');
   readonly draft = signal('');
-  readonly dark = signal(darkMode());
+  private readonly guestDark = signal(darkMode());
+  private readonly systemDark = signal(!!this.appearance?.matches);
+  readonly dark = computed(() => {
+    const theme = this.history.theme();
+    if (!theme) return this.guestDark();
+    return theme === 'system' ? this.systemDark() : theme === 'dark';
+  });
   readonly offline = signal(!navigator.onLine);
   readonly mobile = signal(this.screen?.matches ?? false);
   readonly sidebar = signal(!this.mobile());
@@ -89,15 +95,13 @@ export class App {
     this.draft().trim().length > 0 && !this.tooLong() && !this.offline());
 
   constructor() {
-    this.updateTheme();
+    effect(() => { document.documentElement.classList.toggle('dark', this.dark()); });
     const onChange = () => {
       this.mobile.set(this.screen.matches);
       this.sidebar.set(!this.mobile());
     };
     this.screen?.addEventListener('change', onChange);
-    const useSystemTheme = () => {
-      if (this.history.account()?.theme === 'system') this.applyTheme();
-    };
+    const useSystemTheme = () => this.systemDark.set(!!this.appearance?.matches);
     this.appearance?.addEventListener('change', useSystemTheme);
     if (this.sessionChanges) this.sessionChanges.onmessage = () => this.expire();
     this.destroyRef.onDestroy(() => {
@@ -137,7 +141,6 @@ export class App {
     const { model, available, limits } = info;
     this.provider.set({ model, available, limits });
     await this.history.apply(info, reload);
-    if (changed || info.account) this.applyTheme();
     if (changed || initial) {
       this.archived.set(!!this.history.current()?.archived);
       this.scroll();
@@ -152,7 +155,7 @@ export class App {
     if (changed) this.sessionChanges?.postMessage('changed');
     try {
       await this.apply(info, changed);
-      this.notify(changed ? (info.account ? 'Signed in' : 'Signed out') : 'Settings saved');
+      if (changed) this.notify(info.account ? 'Signed in' : 'Signed out');
     } catch (error) {
       this.handleError(error);
     } finally {
@@ -167,14 +170,13 @@ export class App {
     this.request.set(null);
     this.clearView();
     this.history.reset();
-    this.applyTheme();
     this.notify('Your session changed. Checking your sign-in…');
     void this.refresh();
   }
 
   refocus(): void {
     if ((this.history.authEnabled() || this.history.googleEnabled() || this.history.account())
-      && !this.accountDialog().busy() && !this.busy()) {
+      && !this.accountDialog().busy() && !this.history.savingTheme() && !this.busy()) {
       void this.refresh(false);
     }
   }
@@ -193,7 +195,6 @@ export class App {
       if (error instanceof SessionExpired) {
         this.clearView();
         this.history.reset();
-        this.applyTheme();
       }
       this.provider.set(null);
     } finally {
@@ -201,31 +202,16 @@ export class App {
     }
   }
 
-  updateTheme(): void {
-    document.documentElement.classList.toggle('dark', this.dark());
-  }
-
-  private applyTheme(): void {
-    const theme = this.history.account()?.theme;
-    this.dark.set(!theme ? darkMode() : theme === 'system' ? !!this.appearance?.matches : theme === 'dark');
-    this.updateTheme();
-  }
-
   async switchTheme(): Promise<void> {
-    const account = this.history.account();
-    if (account) {
-      this.updating.set(true);
+    if (this.history.account()) {
       try {
-        await this.apply(await this.history.settings(account.displayName, this.dark() ? 'light' : 'dark'));
+        await this.history.setTheme(this.dark() ? 'light' : 'dark');
       } catch (error) {
         this.handleError(error);
-      } finally {
-        this.updating.set(false);
       }
       return;
     }
-    this.dark.update(value => !value);
-    this.updateTheme();
+    this.guestDark.update(value => !value);
     try {
       localStorage.setItem('modelport.theme', this.dark() ? 'dark' : 'light');
     } catch { /* Keep the preference for this view. */ }

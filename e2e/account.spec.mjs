@@ -65,6 +65,34 @@ async function signOut(page) {
   await expect(ui(page, 'settings')).toHaveCount(0);
 }
 
+async function chooseTheme(page, theme) {
+  const option = ui(page, 'theme-' + theme);
+  const [saved] = await Promise.all([
+    page.waitForResponse('**/api/account', { timeout: 15_000 }),
+    option.click(),
+  ]);
+  expect(saved.status()).toBe(200);
+  expect(saved.request().method()).toBe('POST');
+  expect(saved.request().postDataJSON().theme).toBe(theme);
+  expect((await saved.json()).account.theme).toBe(theme);
+  await expect(option).toBeEnabled();
+  await expect(option).toHaveAttribute('aria-pressed', 'true');
+  await expect(ui(page, 'account-dialog')).toBeVisible();
+}
+
+async function closeSettings(page) {
+  const dialog = ui(page, 'account-dialog');
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(dialog).toBeHidden();
+}
+
+async function expectSavedDarkTheme(page) {
+  await expect(page.locator('html')).toHaveClass(/\bdark\b/);
+  await ui(page, 'settings').click();
+  await expect(ui(page, 'theme-dark')).toHaveAttribute('aria-pressed', 'true');
+  await closeSettings(page);
+}
+
 async function startChat(page, title) {
   await ui(page, 'new-chat').click();
   await ui(page, 'composer').fill(title);
@@ -96,37 +124,58 @@ test('email accounts sync across devices and keep guest and account histories se
     const first = 'cedar-' + suffix + '@example.test';
     const second = 'linden-' + suffix + '@example.test';
     const local = 'Guest notebook ' + suffix;
+    const notebook = 'Cedar notebook ' + suffix;
     const cedar = 'Cedar journal ' + suffix;
     const linden = 'Linden journal ' + suffix;
 
+    let guestUploaded = false;
+    page.on('request', request => {
+      if (new URL(request.url()).pathname === '/api/conversations/save' && request.postData()?.includes(local)) {
+        guestUploaded = true;
+      }
+    });
     await page.goto('/');
     await startChat(page, local);
     await signIn(page, first);
     const nextCodeAt = Date.now() + 61_000;
     await expect(chats(page)).toHaveCount(0);
     await ui(page, 'settings').click();
-    await ui(page, 'display-name').fill('Cedar Reader');
-    await ui(page, 'theme-dark').click();
-    await ui(page, 'save-settings').click();
-    await expect(ui(page, 'settings')).toContainText('Cedar Reader');
+    const settings = ui(page, 'account-dialog');
+    await expect(settings).toBeVisible();
+    await expect(settings.getByRole('textbox')).toHaveCount(0);
+    await expect(settings.getByRole('button', { name: /save|copy guest chats/i })).toHaveCount(0);
+    await chooseTheme(page, 'dark');
     await expect(page.locator('html')).toHaveClass(/\bdark\b/);
+    await chooseTheme(page, 'light');
+    await expect(page.locator('html')).not.toHaveClass(/\bdark\b/);
+    await chooseTheme(page, 'system');
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await expect(page.locator('html')).toHaveClass(/\bdark\b/);
+    await page.emulateMedia({ colorScheme: 'light' });
+    await expect(page.locator('html')).not.toHaveClass(/\bdark\b/);
+    await chooseTheme(page, 'dark');
+    await closeSettings(page);
+    await page.reload();
+    await expectSavedDarkTheme(page);
 
-    await ui(page, 'settings').click();
-    await ui(page, 'import-chats').click();
-    await ui(page, 'confirm-import').click();
-    await expect(chats(page)).toHaveText([local]);
+    await expect(chats(page)).toHaveCount(0);
+    await startChat(page, notebook);
     await startChat(page, cedar);
     await action(page, 'archive');
-    await expect(chats(page)).toHaveText([local]);
+    await expect(chats(page)).toHaveText([notebook]);
     await signOut(page);
     await expect(chats(page)).toHaveText([local]);
+    await openChat(page, local);
     await ui(page, 'archived-chats').click();
     await expect(chats(page)).toHaveCount(0);
     await expect(page.locator('body')).not.toContainText(cedar);
 
     await signIn(page, second);
     await expect(chats(page)).toHaveCount(0);
-    await expect(ui(page, 'settings')).not.toContainText('Cedar Reader');
+    await expect(page.locator('html')).not.toHaveClass(/\bdark\b/);
+    await ui(page, 'settings').click();
+    await expect(ui(page, 'theme-system')).toHaveAttribute('aria-pressed', 'true');
+    await closeSettings(page);
     await ui(page, 'archived-chats').click();
     await expect(chats(page)).toHaveCount(0);
     await ui(page, 'recent-chats').click();
@@ -141,10 +190,9 @@ test('email accounts sync across devices and keep guest and account histories se
       await fresh.goto('/');
       await expect(chats(fresh)).toHaveCount(0);
       await signIn(fresh, first);
-      await expect(ui(fresh, 'settings')).toContainText('Cedar Reader');
-      await expect(fresh.locator('html')).toHaveClass(/\bdark\b/);
-      await expect(chats(fresh)).toHaveText([local]);
-      await openChat(fresh, local);
+      await expectSavedDarkTheme(fresh);
+      await expect(chats(fresh)).toHaveText([notebook]);
+      await openChat(fresh, notebook);
       await ui(fresh, 'archived-chats').click();
       await expect(chats(fresh)).toHaveText([cedar]);
       await openChat(fresh, cedar);
@@ -154,9 +202,9 @@ test('email accounts sync across devices and keep guest and account histories se
       await openChat(fresh, cedar);
       await action(fresh, 'delete');
       await ui(fresh, 'confirm').click();
-      await expect(chats(fresh)).toHaveText([local]);
+      await expect(chats(fresh)).toHaveText([notebook]);
       await fresh.reload();
-      await expect(chats(fresh)).toHaveText([local]);
+      await expect(chats(fresh)).toHaveText([notebook]);
       await ui(fresh, 'archived-chats').click();
       await expect(chats(fresh)).toHaveCount(0);
       await signOut(fresh);
@@ -172,4 +220,6 @@ test('email accounts sync across devices and keep guest and account histories se
     await openChat(page, linden);
     await signOut(page);
     await expect(chats(page)).toHaveText([local]);
+    await openChat(page, local);
+    expect(guestUploaded).toBe(false);
   });
