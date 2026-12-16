@@ -1,0 +1,106 @@
+<div class="bar" role="banner">
+  <div class="wrap">
+    <a class="wordmark" routerLink="/"><img src="/mark.svg" alt="" width="32" height="32">ModelPort</a>
+    <button (click)="print()" title="Print or save as PDF" aria-label="Print overview">
+      <svg lucidePrinter></svg><span>Print</span>
+    </button>
+    <a class="open" routerLink="/">Open chat <svg lucideArrowRight></svg></a>
+  </div>
+</div>
+
+<div role="main" class="wrap">
+  <section class="hero">
+    <div>
+      <div class="eyebrow">Engineering overview</div>
+      <h1>Inside ModelPort</h1>
+      <p>A local AI chat app built with Angular and Java. Replies stream from a GPU on the same machine, while chat history stays in the browser.</p>
+      <div class="live" role="status" [class.ready]="ready()">{{ status() }}</div>
+    </div>
+    <svg class="stack" viewBox="0 0 420 270" aria-hidden="true" fill="none">
+      <defs>
+        <linearGradient id="plate" x1="0" x2="1" y1="0" y2="1">
+          <stop stop-color="#c8bcff"/><stop offset=".5" stop-color="#8155ef"/><stop offset="1" stop-color="#4c22ca"/>
+        </linearGradient>
+        <linearGradient id="edge"><stop stop-color="#8f71fc"/><stop offset=".52" stop-color="#5434c9"/><stop offset="1" stop-color="#31178b"/></linearGradient>
+        <pattern id="dots" width="14" height="14" patternUnits="userSpaceOnUse"><circle cx="3" cy="3" r="1" fill="#a498db"/></pattern>
+        <radialGradient id="fade"><stop stop-color="white"/><stop offset="1"/></radialGradient>
+        <mask id="field"><ellipse cx="210" cy="135" rx="210" ry="135" fill="url(#fade)"/></mask>
+        <g id="slab">
+          <path d="M98 81v12q0 7 9 12l91 47q12 6 24 0l91-47q9-5 9-12V81Z" fill="url(#edge)"/>
+          <path d="M107 71l91-47q12-6 24 0l91 47q18 10 0 20l-91 47q-12 6-24 0l-91-47q-18-10 0-20Z" fill="url(#plate)" stroke="#cabdff" stroke-width="1.5"/>
+          <g stroke="#d0c5ff" stroke-width="3" stroke-linecap="round"><path d="M119 104v3m8 1v3m8 1v3"/></g>
+        </g>
+      </defs>
+      <rect width="420" height="270" fill="url(#dots)" mask="url(#field)"/>
+      <g stroke="#9981ed" stroke-width="1.5" stroke-linejoin="round">
+        <path d="m126 100-53 27H29m105 22-64 33H46m252-88 55-28h34m-90 81 57 30h36"/>
+        <circle cx="26" cy="127" r="4"/><circle cx="42" cy="182" r="4"/><circle cx="391" cy="66" r="4"/><circle cx="394" cy="177" r="4"/>
+      </g>
+      <use href="#slab" y="88" opacity=".58"/><use href="#slab" y="44" opacity=".85"/><use href="#slab"/>
+      <path d="m161 84 49-25 49 25-49 25z" fill="none" stroke="white" stroke-width="2" opacity=".45"/>
+      <path d="m188 88 10-17 12 15 12-15 10 17" stroke="white" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/>
+    </svg>
+  </section>
+
+  <section class="architecture" aria-labelledby="architecture">
+    <div class="section-head">
+      <h2 id="architecture">How a message travels</h2>
+      <span>Docker Compose · Linux containers</span>
+    </div>
+    <div class="flow" role="group" aria-label="Explore each layer">
+      @for (layer of layers; track layer.name; let i = $index) {
+        @if (i > 0) { <svg lucideArrowRight class="connector"></svg> }
+        <button [attr.aria-pressed]="i === selected()" (click)="selected.set(i)" aria-controls="layer-detail">
+          <span class="glyph">
+            @switch (i) {
+              @case (0) { <svg lucideMonitor></svg> }
+              @case (1) { <svg lucideGlobe></svg> }
+              @case (2) { <svg lucideServer></svg> }
+              @case (3) { <svg lucideCpu></svg> }
+            }
+          </span>
+          <span><small>{{ layer.role }}</small>{{ layer.name }}</span>
+        </button>
+      }
+    </div>
+    <div class="detail" id="layer-detail" aria-live="polite">
+      @for (layer of layers; track layer.name; let i = $index) {
+        <div [class.selected]="selected() === i">
+          <span class="tools"><b>{{ layer.name }} · </b>{{ layer.tools }}</span>
+          <h3>{{ layer.headline }}</h3>
+          <p>{{ layer.detail }}</p>
+        </div>
+      }
+    </div>
+    <div class="stores">
+      <div><svg lucideDatabase></svg>
+        <div><h3>PostgreSQL 17 · Flyway</h3>
+          <p>Each request has a unique ID, provider, guest reference, state and timestamps. JDBC writes metadata without holding a transaction open during generation.</p>
+        </div>
+      </div>
+      <div><svg lucideTimer></svg>
+        <div><h3>Redis 8 · Guest sessions</h3>
+          <p>Redis maps a hashed cookie to an opaque guest ID for 30 minutes. The next send can establish a new session after expiry without losing local history.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="evidence" aria-labelledby="evidence">
+    <div class="eyebrow">Verification</div>
+    <h2 id="evidence">Tested through the browser</h2>
+    <p>In a five-turn Chrome run, Gemma recalled a project codename after an unrelated question. Stop interrupted the fourth answer, and the next request succeeded. All five outcomes matched PostgreSQL.</p>
+    <dl>
+      <div><dt>Warm first text</dt><dd>330–366 ms</dd></div>
+      <div><dt>Cold first text</dt><dd>60.2 s</dd></div>
+      <div><dt>GPU memory in use</dt><dd>8.4 GB</dd></div>
+    </dl>
+    <small>Recorded on December 16, 2026 · RTX 4070 Ti SUPER · Gemma 3 12B · Warm timings from turns two and three</small>
+  </section>
+  <div class="tests">
+    <svg lucideWaypoints></svg>
+    <div><h3>Repeatable checks</h3>
+      <p>JUnit covers the Java adapter and real database writes. Vitest exercises Angular state and split UTF-8 frames. Playwright checks streaming, cancellation and recovery after service outages in isolated Docker projects.</p>
+    </div>
+  </div>
+</div>

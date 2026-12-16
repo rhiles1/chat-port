@@ -2,10 +2,12 @@ import {
   afterNextRender, Component, computed, DestroyRef, ElementRef, inject, Injector, signal, viewChild
 } from '@angular/core';
 import { CdkTrapFocus } from '@angular/cdk/a11y';
+import { RouterLink } from '@angular/router';
+import { darkMode } from './theme';
 import { CdkMenu, CdkMenuItem, CdkMenuTrigger } from '@angular/cdk/menu';
 import {
   LucideArrowDown, LucideArrowUp, LucideBraces, LucideCopy, LucideEllipsis,
-  LucideFileText, LucideKeyboard, LucideLaptopMinimal, LucideMessageSquare,
+  LucideFileText, LucideKeyboard, LucideLaptopMinimal, LucideLayers, LucideMessageSquare,
   LucideMessagesSquare, LucideMoon, LucidePanelLeft, LucidePencil, LucidePlus,
   LucideRotateCcw, LucideSearch, LucideSquare, LucideSun, LucideTrash, LucideX
 } from '@lucide/angular';
@@ -15,21 +17,11 @@ import { bootstrap, ChatError, ReplyRequest, Unavailable } from './stream';
 
 type Modal = 'rename' | 'delete' | 'clear' | 'keys';
 
-function darkMode(): boolean {
-  const preference = globalThis.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false;
-  try {
-    const stored = localStorage.getItem('modelport.theme');
-    return stored ? stored === 'dark' : preference;
-  } catch {
-    return preference;
-  }
-}
-
 @Component({
   selector: 'mp-root',
   templateUrl: './app.html',
   imports: [
-    CdkMenu, CdkMenuItem, CdkMenuTrigger, CdkTrapFocus,
+    CdkMenu, CdkMenuItem, CdkMenuTrigger, CdkTrapFocus, RouterLink, LucideLayers,
     LucideArrowDown, LucideArrowUp, LucideBraces, LucideCopy, LucideEllipsis,
     LucideFileText, LucideKeyboard, LucideLaptopMinimal, LucideMessageSquare,
     LucideMessagesSquare, LucideMoon, LucidePanelLeft, LucidePencil, LucidePlus,

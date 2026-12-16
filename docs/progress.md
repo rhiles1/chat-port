@@ -62,3 +62,9 @@ The updated demo passed .\verify.ps1 including four Chromium scenarios, direct H
 Review tightened the recovery assertion, corrected cancellation timing and bounded the test waits. The application and test revision is 3c6f2c0. The handoff commit updates only the ledger and documentation.
 
 Windows Chrome at http://localhost:8080 on the normal stack recorded 60.17 seconds to first text on a cold load and 56 visible updates over 2.73 seconds. The next two replies started at 330 and 366 ms. The follow-up recalled the original codename after the unrelated question. Stop succeeded, then a new send returned 42. All five request IDs matched PostgreSQL and the seven earlier demo records remained intact. The Windows profile uses docker compose up -d --build --wait and docker compose down. See the README for full setup, demo selection and tests.
+
+## P1
+
+The engineering overview at /info uses the active provider's bootstrap status and labels the L4 timings as historical measurements. Windows Chrome on the normal stack showed Gemma 3 12B ready. Desktop and mobile checks covered light and dark themes, layer selection, chat navigation and an unsent draft preserved in its original tab. Chrome produced one Letter page with all four layer descriptions. Only the web service needed rebuilding with `docker compose up -d --build --no-deps --wait web`.
+
+At a1c4c61, .\verify.ps1 passed 14 Java tests, 21 Angular tests and five Chromium scenarios on the isolated demo stack. The new scenario loads /info through the chat link, reloads the route directly, selects every layer, checks print visibility and 320 px layout, then returns to chat without a POST.

@@ -86,6 +86,10 @@
       <strong>ModelPort</strong>
     }
     <div class="tools">
+      <a routerLink="/info" class="stack-link" aria-label="Tech stack" title="Tech stack"
+         [target]="request() || draft() ? '_blank' : '_self'" rel="noopener">
+        <svg lucideLayers></svg><span>Tech stack</span>
+      </a>
       <button class="icon keys" aria-label="Keyboard shortcuts" title="Keyboard shortcuts" (click)="show('keys')">
         <svg lucideKeyboard></svg>
       </button>
