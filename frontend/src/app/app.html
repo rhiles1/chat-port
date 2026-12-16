@@ -74,7 +74,7 @@
       </footer>
     } @else if (history.loaded()) {
       <footer class="guest">
-        @if (history.authEnabled() || history.accessEmail()) {
+        @if (history.authEnabled() || history.googleEnabled()) {
           <button data-testid="sign-in" (click)="accountDialog().open()" [disabled]="busy()">
             <svg lucideUserRound></svg>Sign in to sync chats
           </button>

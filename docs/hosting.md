@@ -1,21 +1,27 @@
-# Operating the private demo
+# Operating the public demo
 
-[Chat](https://chat.robhiles.com/) and [the engineering overview](https://chat.robhiles.com/info) share one Cloudflare Access application. Sign in with the approved email and the one-time code. On the first send, complete Turnstile if prompted. The Java demo streams **Hello, world!**. Local Ollama and the Windows chat history stay on the workstation.
+[Chat](https://chat.robhiles.com/), [the engineering overview](https://chat.robhiles.com/info) and [the privacy notice](https://chat.robhiles.com/privacy) are open to visitors. Guests can chat without an account. On the first send, complete Turnstile if prompted. The Java demo streams **Hello, world!**. Local Ollama and the Windows chat history stay on the workstation.
 
 ## Request path
 
-1. Cloudflare handles HTTPS and checks the email policy for the entire hostname, including the API. Access sessions last eight hours. Modify the exact-email allowlist on the ModelPort application to invite someone. Keep the default deny policy and the apex and www Vercel records intact.
+1. Cloudflare handles HTTPS and proxies only the chat hostname to the ModelPort tunnel. ModelPort no longer uses Cloudflare Access assertions. Keep the apex and www Vercel records intact.
 2. The outbound `modelport-chat` tunnel connects to Nginx at `127.0.0.1:8080` on one EC2 t3.small in us-east-2. The security group has no inbound rules. Use AWS Systems Manager for administration.
-3. Nginx serves Angular and proxies the stream to Spring. The API checks Host, Origin and CSRF. On guest creation it sends the Turnstile token to Siteverify and checks success, hostname and the guest action. The widget site key is public. Verification failures block new guests.
+3. Nginx serves Angular, limits API and sign-in traffic and proxies the stream to Spring. The API checks Host, Origin and CSRF. Each new guest session and each email send needs a fresh Turnstile token. The server checks Siteverify success, hostname and the matching action (`guest` or `email`). The widget site key is public.
 4. Guest transcripts live in IndexedDB. Spring Security authenticates account sessions using a hashed lookup key in Redis. PostgreSQL stores profile data, request metadata and signed-in conversations. Every read and write uses the authenticated owner. A second account ID check prevents stale tabs from saving under the wrong identity.
 
-## Passwordless access
+## Google sign-in
 
-The perimeter stays in place for guests and signed-in users. A ModelPort sign-in is optional. Spring verifies the Access token signature, issuer, audience, expiry and approved email for the one-click shortcut. The email code path uses Amazon SES in us-east-2. Both paths sign in to the same normalized email. The application rotates CSRF at login and logout. Signing out of ModelPort alone leaves Cloudflare Access active. For shared devices also sign out of Access and clear any local guest data.
+The [Google Auth Platform client](https://console.cloud.google.com/auth/clients?project=modelport-517917) is a web application in the dedicated ModelPort project. Use an External audience with only `openid` and `email`. Register exactly `https://chat.robhiles.com/api/auth/google/callback` as the redirect. The server exchanges the authorization code. Keep the client secret out of Angular, GitHub, Docker environment variables and log output.
+
+Store the Google web client JSON as the encrypted SSM SecureString `/modelport/google` in us-east-2. Ansible verifies the callback and installs two files for UID 10001 under `/etc/modelport/google`. Spring reads the files from a read-only configuration tree. To rotate, create a replacement secret in Google, update the parameter, run Ansible and recreate the API. Verify sign-in before revoking the old credential.
+
+The CSRF-protected start returns the Google authorization URL. A separate Secure, HttpOnly, SameSite=Lax cookie binds the callback to the original browser. Redis expires the pending login after five minutes and consumes it once. Spring verifies PKCE on exchange and checks the signed ID token, issuer, audience, time, nonce and verified email. The Google subject identifies the account. Only the exact invited Gmail address can link to a pre-existing unlinked email account. A different subject cannot claim it. The application rotates CSRF at login and logout. It stores no Google tokens. Signing out ends the ModelPort session. Google stays signed in.
+
+## Email codes
 
 An email code is bound to the requesting browser. A pending code expires after ten minutes, five incorrect guesses or an API restart. Redis stores an HMAC proof. Issuance has a one-minute cooldown and limits per address, browser and deployment. The API acknowledges well-formed requests without disclosing address eligibility. A systemd socket restricted to the API group passes the code to a one-shot sender on the host. It accepts a single address and a fixed template. The instance role permits SES SendEmail from `signin@auth.robhiles.com` only to the configured recipient. Containers have no AWS keys.
 
-The private rollout uses the SES sandbox. Verify the recipient and the `auth.robhiles.com` domain in us-east-2. Its DKIM records are DNS-only CNAMEs. Keep the single Access allowlist address, Terraform `TF_VAR_mail_recipient` and the `MODELPORT_MAIL_RECIPIENT` value in the encrypted SSM parameter `/modelport/accounts` aligned. That parameter is a three-line environment file. Its other keys are `MODELPORT_ACCESS_ISSUER` (the HTTPS team domain without a trailing slash) and `MODELPORT_ACCESS_AUDIENCE` (the app AUD tag). After a change, reapply Terraform, rerun Ansible and recreate the API. Check `systemctl is-active modelport-mail.socket` and the SES delivery metrics. Never send sign-in codes through a debug endpoint or print them in logs.
+Email sign-in uses the SES sandbox. Verify the recipient and the `auth.robhiles.com` domain in us-east-2. Its DKIM records are DNS-only CNAMEs. Keep Terraform `TF_VAR_mail_recipient` and the single line `MODELPORT_MAIL_RECIPIENT=<approved email>` in the encrypted SSM parameter `/modelport/accounts` aligned. After a change, reapply Terraform, rerun Ansible and recreate the API. Check `systemctl is-active modelport-mail.socket` and the SES delivery metrics. Never send sign-in codes through a debug endpoint or print them in logs.
 
 The default local stack has no trusted email delivery. The Mailpit exercise in the README uses separate containers and fake accounts. Never enable the local inbox on an Internet-facing deployment.
 
@@ -28,6 +34,8 @@ The [workflow](../.github/workflows/delivery.yml) runs `./verify.ps1` on pull re
 * If activation fails the script tries to reactivate the previous revision. On the first release it removes failed containers and keeps named volumes. Inspect the SSM command status and `docker ps -a` before retrying. Never print environment files, cookies or secret values.
 * For manual rollback, select a previously verified SHA with a retained S3 bundle and both ECR digests. Check database compatibility and take a backup first. Run ModelPortDeploy against the modelport-demo instance with Revision set to that SHA. Verify the symlink, container health and a signed-in chat. Revert the faulty change in Git before the next release. The rollback does not undo schema migrations.
 * Each ECR repository retains 12 images. Monitor host free space and remove only images no longer needed for rollback. There is one server and no automatic failover.
+
+For an origin check, run `python3 verification/hosted.py` on the host. From a workstation run `python verification/hosted.py --public` after cutover. These checks start and cancel one login without sending mail or following a Google redirect. Confirm that a real Google login loads the expected account in a browser. Verify logout and check that the same browser returns to guest history. If public traffic needs to stop, re-create a self-hosted Cloudflare Access application on the exact chat hostname with an owner-only email policy. Keep the tunnel and DNS records in place. The edge restriction and code rollback are separate steps.
 
 ## Infrastructure and credentials
 

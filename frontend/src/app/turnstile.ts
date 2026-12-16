@@ -3,7 +3,7 @@ import { ChatError } from './stream';
 interface Turnstile {
   render(element: HTMLElement, options: {
     sitekey: string;
-    action: 'guest';
+    action: 'guest' | 'email';
     appearance: 'interaction-only';
     size: 'normal' | 'compact';
     retry: 'never';
@@ -21,8 +21,10 @@ declare global {
   interface Window { turnstile?: Turnstile }
 }
 
-// One challenge per guest attempt. Only the SDK can be reused, never the token.
-export async function verifyGuest(element: HTMLElement, sitekey: string, request: AbortSignal): Promise<string> {
+// One challenge per attempt. Only the SDK can be reused, never the token.
+export async function verifyBrowser(
+  element: HTMLElement, sitekey: string, request: AbortSignal, action: 'guest' | 'email'
+): Promise<string> {
   request.throwIfAborted();
   const signal = AbortSignal.any([request, AbortSignal.timeout(90_000)]);
   let script: HTMLScriptElement | undefined;
@@ -40,7 +42,7 @@ export async function verifyGuest(element: HTMLElement, sitekey: string, request
         if (!window.turnstile) return fail();
         try {
           widget = window.turnstile.render(element, {
-            sitekey, action: 'guest', appearance: 'interaction-only',
+            sitekey, action, appearance: 'interaction-only',
             size: element.clientWidth >= 300 ? 'normal' : 'compact',
             retry: 'never', 'response-field': false,
             callback: token => token ? resolve(token) : fail(),

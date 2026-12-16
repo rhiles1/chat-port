@@ -8,7 +8,7 @@ locals {
 variable "ami" { type = string }
 variable "subject" { type = string }
 variable "mail_recipient" {
-  description = "Single verified SES recipient for the private deployment"
+  description = "Single verified SES recipient for the invited email sign-in option"
   type        = string
   sensitive   = true
   validation {
@@ -76,7 +76,7 @@ resource "aws_iam_role_policy" "host" {
   name = "ModelPortRuntime"
   policy = jsonencode({ Version = "2012-10-17", Statement = [
     { Effect = "Allow", Action = ["ssm:UpdateInstanceInformation", "ssmmessages:CreateControlChannel", "ssmmessages:CreateDataChannel", "ssmmessages:OpenControlChannel", "ssmmessages:OpenDataChannel", "ecr:GetAuthorizationToken"], Resource = "*" },
-    { Effect = "Allow", Action = ["ssm:GetParameter"], Resource = [for key in ["tunnel-token", "turnstile-secret", "turnstile-sitekey", "accounts"] : "arn:aws:ssm:us-east-2:${local.account}:parameter/modelport/${key}"] },
+    { Effect = "Allow", Action = ["ssm:GetParameter"], Resource = [for key in ["tunnel-token", "turnstile-secret", "turnstile-sitekey", "accounts", "google"] : "arn:aws:ssm:us-east-2:${local.account}:parameter/modelport/${key}"] },
     {
       # SES in the sandbox authorizes both the domain and verified destination identity.
       # Both resources remain subject to the same exact sender/recipient conditions.

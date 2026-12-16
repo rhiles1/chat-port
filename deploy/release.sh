@@ -46,8 +46,9 @@ compose() {
 }
 
 smoke() {
-    python3 - "$MODELPORT_PUBLIC_HOST" <<'PY'
+    python3 - "$MODELPORT_PUBLIC_HOST" "$1/compose.hosted.yaml" <<'PY'
 from http.client import HTTPConnection
+from pathlib import Path
 import json, sys
 
 def get(path):
@@ -70,11 +71,20 @@ if body.get("model") != "demo" or body.get("available") is not True or not body.
     sys.exit("bootstrap check failed")
 if not any(c.startswith("MP_CSRF=") and "; Secure" in c for c in headers.get_all("Set-Cookie", [])):
     sys.exit("cookie check failed")
+# Keep older releases recoverable while requiring both methods for OIDC builds.
+if "configtree:/run/google/" in Path(sys.argv[2]).read_text():
+    if body.get("googleEnabled") is not True or body.get("authEnabled") is not True or body.get("localMail"):
+        sys.exit("hosted login checks failed")
+    c = HTTPConnection("127.0.0.1", 8080, timeout=8)
+    c.request("GET", "/api/conversations", headers={"Host": sys.argv[1]})
+    if c.getresponse().status != 401:
+        sys.exit("account isolation check failed")
+    c.close()
 PY
 }
 
 activate() {
-    compose "$1" up -d --no-build --pull never --wait --wait-timeout 180 && smoke
+    compose "$1" up -d --no-build --pull never --wait --wait-timeout 180 && smoke "$1"
 }
 
 finish() {

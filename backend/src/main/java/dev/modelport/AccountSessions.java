@@ -47,9 +47,14 @@ final class AccountSessions implements AuthenticationManager {
     public Authentication authenticate(Authentication authentication) {
         String ref = redis.opsForValue().get(key((String) authentication.getCredentials()));
         if (ref == null) throw new BadCredentialsException("Expired session");
-        var account = db.sql("SELECT id, email, display_name, theme FROM app_users WHERE id = ?")
-                .param(UUID.fromString(ref)).query(AccountSessions::account).optional()
-                .filter(user -> delivery.allowed(user.email()))
+        var account = db.sql("SELECT id, email, display_name, theme, google_sub FROM app_users WHERE id = ?")
+                .param(UUID.fromString(ref)).query((row, n) -> {
+                    var user = account(row, n);
+                    if (row.getString("google_sub") == null && !delivery.allowed(user.email())) {
+                        throw new BadCredentialsException("Invalid session");
+                    }
+                    return user;
+                }).optional()
                 .orElseThrow(() -> new BadCredentialsException("Invalid session"));
         return identity(account);
     }
@@ -63,8 +68,49 @@ final class AccountSessions implements AuthenticationManager {
         var account = db.sql("""
                 INSERT INTO app_users (id, email) VALUES (?, ?)
                 ON CONFLICT (email) DO UPDATE SET last_login_at = clock_timestamp()
+                WHERE app_users.google_sub IS NULL OR app_users.email LIKE '%@gmail.com'
                 RETURNING id, email, display_name, theme
-                """).params(UUID.randomUUID(), email).query(AccountSessions::account).single();
+                """).params(UUID.randomUUID(), email).query(AccountSessions::account).optional()
+                .orElseThrow(AccountIdentity::signInRequired);
+        establish(request, response, account);
+    }
+
+    void signInGoogle(HttpServletRequest request, HttpServletResponse response, GoogleLogin.Result result) {
+        if (!origin.hosted()) throw AccountIdentity.signInRequired();
+        var account = googleAccount(result.user());
+        if (!result.priorGuest().isEmpty()) redis.delete("mp:guest:" + result.priorGuest());
+        if (!result.priorAccount().isEmpty()) redis.delete("mp:account:" + result.priorAccount());
+        establish(request, response, account);
+    }
+
+    AccountIdentity googleAccount(GoogleOidc.User user) {
+        // Subject is the identity. A changed email claim cannot redirect a
+        // returning user to someone else's account or alter their login address.
+        var known = db.sql("""
+                UPDATE app_users SET last_login_at = clock_timestamp() WHERE google_sub = ?
+                RETURNING id, email, display_name, theme
+                """).param(user.subject()).query(AccountSessions::account).optional();
+        if (known.isPresent()) return known.get();
+
+        if (delivery.allowed(user.email())) {
+            // Only an exact Google-authoritative owner Gmail address can link
+            // a pre-existing email account. Never reassign an already linked row.
+            if (!user.email().endsWith("@gmail.com")) throw AccountIdentity.signInRequired();
+            var linked = db.sql("""
+                    UPDATE app_users SET google_sub = ?, last_login_at = clock_timestamp()
+                    WHERE email = ? AND google_sub IS NULL
+                    RETURNING id, email, display_name, theme
+                    """).params(user.subject(), user.email()).query(AccountSessions::account).optional();
+            if (linked.isPresent()) return linked.get();
+        }
+        return db.sql("""
+                INSERT INTO app_users (id, email, google_sub) VALUES (?, ?, ?)
+                ON CONFLICT DO NOTHING RETURNING id, email, display_name, theme
+                """).params(UUID.randomUUID(), user.email(), user.subject())
+                .query(AccountSessions::account).optional().orElseThrow(AccountIdentity::signInRequired);
+    }
+
+    private void establish(HttpServletRequest request, HttpServletResponse response, AccountIdentity account) {
         revoke(request);
         String cookie = GuestSessions.token();
         redis.opsForValue().set(key(cookie), account.id().toString(), TTL);

@@ -193,6 +193,16 @@
     "role": "master",
     "evidence": "docs/progress.md#a2",
     "lastVerifiedRevision": "b8627de1b5b7ebdc8546483cfad6384cea309d29",
-    "next": "Keep the single-email restriction. Google sign-in is deferred."
+    "next": "Keep SES restricted to the verified recipient while the project is in the sandbox."
+  },
+  {
+    "id": "A3",
+    "goal": "Replace the Access shortcut with Google OIDC and protect the public demo",
+    "dependsOn": ["A2"],
+    "status": "verified",
+    "role": "master",
+    "evidence": "docs/progress.md#a3",
+    "lastVerifiedRevision": "54d09c0abeea23c89e38765c59ec39e621f76b0c",
+    "next": "Check the hosted callback, private history and guest flow after each auth release."
   }
 ]

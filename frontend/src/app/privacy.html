@@ -1,0 +1,47 @@
+<div class="banner" role="banner">
+  <nav aria-label="Main navigation">
+    <a routerLink="/" class="wordmark"><img src="/mark.svg" alt="" width="32" height="32">ModelPort</a>
+    <a routerLink="/" class="open">Open chat <svg lucideArrowRight></svg></a>
+  </nav>
+</div>
+
+<article role="main">
+  <h1>Privacy notice</h1>
+  <p class="intro">You can use the public ModelPort demo as a guest. Signing in is optional and lets you sync chats across devices.</p>
+
+  <h2>Messages and history</h2>
+  <p>When you send a message, the browser sends it and recent conversation context to the ModelPort server.
+    The public demo streams a fixed greeting. It doesn’t send your chat to Google or an AI model.
+    Please use sample text and leave out sensitive information.</p>
+  <ul>
+    <li><strong>Guest chats</strong> are saved in this browser. Other people using the same browser profile may see them.
+      Signing in keeps them separate unless you choose <strong>Copy guest chats</strong>.</li>
+    <li><strong>Account chats</strong> are saved on the server so you can reopen them from another device.
+      ModelPort also stores your email, display name and theme preference.</li>
+  </ul>
+
+  <h2>How sign-in works</h2>
+  <p>When you choose Sign in with Google, ModelPort uses OpenID Connect to request only
+    <code>openid</code> and <code>email</code>. Google shares an account identifier and verified email address.
+    ModelPort uses these to create or find your account and sign you in. Your Google password stays with Google.</p>
+  <p>Invited email addresses can also receive a one-time code. ModelPort uses your email address to deliver and verify the code.</p>
+
+  <h2>Sessions and service providers</h2>
+  <p>Cookies maintain your session and help protect requests. Guest sessions last 30 minutes and account sessions last 24 hours.
+    Signing out ends your ModelPort session. Your Google session is separate.</p>
+  <p>The hosted service runs on AWS. Cloudflare delivers traffic and checks for abuse with Turnstile when you start a guest
+    session or request an email code. These providers may process network and browser information to operate and protect the service.</p>
+
+  <h2>Exporting or deleting data</h2>
+  <p>Open a chat’s menu to export or delete it. <strong>Clear history</strong> removes all chats, including archived chats,
+    from the current account or guest browser. To delete both a copied chat and its guest original, remove each separately.
+    Downloaded files remain on your device until you delete them.</p>
+  <p>Deleting a synced chat removes it from the active database. The chat may remain in encrypted backups for up to 14 days.
+    Separate request records retain IDs, a session or account reference, the provider, outcome and timestamps for service operations.
+    These records omit message text.</p>
+
+  <h2>Contact</h2>
+  <p>For account deletion or questions about your data, contact the ModelPort developer through
+    <a href="https://www.robhiles.com/" rel="noopener noreferrer">Rob Hiles’ website</a>.</p>
+  <a class="about" routerLink="/info">How ModelPort works <svg lucideArrowRight></svg></a>
+</article>

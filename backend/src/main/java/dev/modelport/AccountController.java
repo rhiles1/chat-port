@@ -5,8 +5,10 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -27,20 +29,26 @@ final class AccountController {
     private final LoginCodes codes;
     private final GuestSessions guests;
     private final AccountSessions accounts;
-    private final AccessIdentity access;
+    private final GoogleLogin google;
+    private final Turnstile turnstile;
 
-    AccountController(LoginCodes codes, GuestSessions guests, AccountSessions accounts, AccessIdentity access) {
+    AccountController(LoginCodes codes, GuestSessions guests, AccountSessions accounts, GoogleLogin google,
+                      Turnstile turnstile) {
         this.codes = codes;
         this.guests = guests;
         this.accounts = accounts;
-        this.access = access;
+        this.google = google;
+        this.turnstile = turnstile;
     }
 
     @PostMapping(path = "/auth/request", consumes = MediaType.APPLICATION_JSON_VALUE)
     @ResponseStatus(HttpStatus.ACCEPTED)
     void requestCode(HttpServletRequest request) {
         var json = body(request, "email");
-        codes.request(LoginCodes.normalize(json.get("email").asString()), guests.requireMutation(request));
+        String csrf = guests.requireMutation(request);
+        String email = LoginCodes.normalize(json.get("email").asString());
+        turnstile.requireEmailVerification(request);
+        codes.request(email, csrf);
     }
 
     @PostMapping(path = "/auth/verify", consumes = MediaType.APPLICATION_JSON_VALUE)
@@ -52,13 +60,31 @@ final class AccountController {
         return guests.accountChanged(request, response);
     }
 
-    @PostMapping(path = "/auth/access", consumes = MediaType.APPLICATION_JSON_VALUE)
-    GuestSessions.Bootstrap access(HttpServletRequest request, HttpServletResponse response) {
+    @PostMapping(path = "/auth/google", consumes = MediaType.APPLICATION_JSON_VALUE)
+    Map<String, String> google(HttpServletRequest request, HttpServletResponse response) {
         body(request);
-        String email = access.email(request);
-        if (email == null) throw AccountIdentity.signInRequired();
-        accounts.signIn(request, response, email);
-        return guests.accountChanged(request, response);
+        return Map.of("url", google.begin(request, response, guests.requireMutation(request)));
+    }
+
+    @GetMapping("/auth/google/callback")
+    void callback(HttpServletRequest request, HttpServletResponse response) {
+        String destination = "/?signin=failed";
+        try {
+            var result = google.finish(request, response);
+            if (result == null) {
+                destination = "/?signin=cancelled";
+            } else {
+                accounts.signInGoogle(request, response, result);
+                guests.accountChanged(request, response);
+                destination = "/";
+            }
+        } catch (RuntimeException rejected) {
+            // Never echo or log authorization codes, claims, tokens or provider errors.
+        }
+        response.setStatus(303);
+        response.setHeader("Cache-Control", "no-store");
+        response.setHeader("Referrer-Policy", "no-referrer");
+        response.setHeader("Location", destination);
     }
 
     @PostMapping(path = "/auth/logout", consumes = MediaType.APPLICATION_JSON_VALUE)

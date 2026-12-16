@@ -4,15 +4,15 @@ ModelPort streams replies from **Gemma 3 12B · Local** through Spring Boot and 
 
 Open [Inside ModelPort](http://localhost:8080/info) or select **Tech stack** in chat. Select a layer to trace a message from Angular to Ollama. **Print** includes all four layers and a measured GPU run on one sheet. The status comes from the active provider. The benchmark describes a previous run on the hardware shown.
 
-The [private AWS demo](https://chat.robhiles.com/) runs the Java provider and streams **Hello, world!** Cloudflare Access checks your email before the app loads. Turnstile verifies each new guest session. See the [deployment and recovery guide](docs/hosting.md) for the release process and the local Kubernetes exercise.
+The [public AWS demo](https://chat.robhiles.com/) runs the Java provider and streams **Hello, world!** Start as a guest or use **Sign in to sync chats**. Cloudflare Tunnel connects the site to AWS. Turnstile checks new guest sessions and email code requests. See the [privacy notice](https://chat.robhiles.com/privacy) and [deployment and recovery guide](docs/hosting.md).
 
-## Email and synced chats
+## Sign-in and synced chats
 
-Open the private demo, then choose **Sign in** in the sidebar. Continue with your verified Cloudflare email or request a six-digit ModelPort code. Use it in the same browser within ten minutes. Signing in creates your account on first use. Your profile name, theme, and signed-in conversations follow that account across browsers. The hosted rollout is invitation-only.
+Choose **Sign in with Google** in the hosted demo. The app requests an account identifier and email through OpenID Connect. Invited email recipients can also request a six-digit ModelPort code and enter it in the same browser within ten minutes. Signing in creates your account on first use. Your profile name, theme, and signed-in conversations follow that account across browsers. **Sign out of ModelPort** closes the app session and leaves your Google session alone.
 
 Guest history stays in the current browser. Choose **Account settings → Copy guest chats** to copy conversations from that browser on this site into your account. Originals remain on the device. Chats on localhost and chat.robhiles.com belong to separate sites. Sign-in never silently uploads guest history.
 
-Account history refreshes on return to the app. Completed, stopped, failed and interrupted turns save when the request ends. Leaving during a stream can lose the unfinished turn. If two devices edit the same chat, save a copy or reload instead of overwriting the other version. The private demo supports up to 500 chats and 8 MiB of saved requests per account, with up to 500 turns and 1 MiB per chat. Deletion removes the synced chat from the active database. Existing encrypted backups age out separately.
+Account history refreshes on return to the app. Completed, stopped, failed and interrupted turns save when the request ends. Leaving during a stream can lose the unfinished turn. If two devices edit the same chat, save a copy or reload instead of overwriting the other version. The hosted demo supports up to 500 chats and 8 MiB of saved requests per account, with up to 500 turns and 1 MiB per chat. Deletion removes the synced chat from the active database. Existing encrypted backups age out separately.
 
 ### Test email delivery locally
 
@@ -81,7 +81,7 @@ Stop the local stack with `docker compose down`, then run `docker compose -f com
 .\verify.ps1
 ```
 
-The runner builds and tests the contract fixtures, runs Maven with disposable PostgreSQL and Redis, runs Angular tests, then builds a fresh four-service project. It checks HTTP streams through Nginx, runs real Chromium sessions, compares their request IDs with PostgreSQL, inspects Redis and logs, interrupts the test API and Redis, and checks persistence across Compose down/up. It removes only its generated projects and volumes. Normal services can stay running.
+The runner builds and tests the contract fixtures, runs Maven with disposable PostgreSQL and Redis, runs Angular tests, then builds a fresh four-service project. It checks HTTP streams through Nginx, runs real Chromium sessions, compares their request IDs with PostgreSQL, inspects Redis and logs, interrupts the test API and Redis, and checks persistence across Compose down/up. Google tests use locally signed tokens and intercepted browser requests. Mailpit exercises email sign-in across browser sessions. The runner removes only its generated projects and volumes. Normal services can stay running.
 
 Use `.\verify.ps1 -Port 18082` if the default test port 18080 is busy. Use `.\verify.ps1 -IntegrationOnly` for the integration portion. Screenshots and request timings stay under the printed `e2e/test-results/` directory and are ignored by Git.
 

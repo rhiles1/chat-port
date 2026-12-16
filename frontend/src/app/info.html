@@ -16,6 +16,7 @@
       @switch (model()) {
         @case ('demo') {
           <p>This {{ hosted ? 'hosted' : 'local' }} demo streams a fixed reply from Java to Angular. Every message gets the same greeting.</p>
+          @if (hosted) { <p class="guest">The public demo is open to guests. Sign in to sync chats across devices.</p> }
         }
         @case ('gemma3:12b') {
           <p>Gemma 3 12B runs locally in Ollama. Java streams its replies to Angular as the model generates them.</p>
@@ -93,11 +94,16 @@
         </div>
       </div>
       <div><svg lucideTimer></svg>
-        <div><h3>Redis 8 · Guest sessions</h3>
-          <p>Redis maps a hashed cookie to an opaque guest ID for 30 minutes. The next send can establish a new session after expiry without losing local history.</p>
+        <div><h3>Redis 8 · Sessions</h3>
+          @if (google()) {
+            <p>Spring Security verifies Google sign-in with OpenID Connect. Redis keeps guest sessions for 30 minutes and account sessions for 24 hours.</p>
+          } @else {
+            <p>Redis maps a hashed cookie to an opaque guest ID for 30 minutes. The next send can establish a new session after expiry without losing local history.</p>
+          }
         </div>
       </div>
     </div>
+    <a class="privacy" routerLink="/privacy" data-testid="info-privacy">Privacy notice <svg lucideArrowRight></svg></a>
   </section>
 
   <section class="evidence" aria-labelledby="evidence">

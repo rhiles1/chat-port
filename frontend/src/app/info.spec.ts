@@ -19,13 +19,16 @@ describe('engineering overview', () => {
 
   it('separates a hosted fixed reply from historical GPU results', async () => {
     vi.stubGlobal('location', new URL('https://chat.example/info'));
-    vi.stubGlobal('fetch', vi.fn(async () => Response.json(demo)));
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ ...demo, googleEnabled: true })));
     const fixture = TestBed.createComponent(Info);
     await vi.waitFor(() => expect(fixture.componentInstance.ready()).toBe(true));
     await fixture.whenStable();
     const ui = fixture.nativeElement as HTMLElement;
     expect(ui.querySelector('[role="status"]')?.textContent).toBe('Demo ready');
     expect(ui.querySelector('.hero')?.textContent).toContain('hosted demo streams a fixed reply');
+    expect(ui.querySelector('.hero')?.textContent).toContain('open to guests');
+    expect(ui.querySelector('[data-testid="info-privacy"]')?.getAttribute('href')).toBe('/privacy');
+    expect(ui.textContent).toContain('Spring Security verifies Google sign-in with OpenID Connect');
     expect(ui.querySelector('.architecture')?.textContent).toContain('Java demo');
     expect(ui.querySelector('.architecture')?.textContent).not.toMatch(/GPU|Ollama|Gemma|loopback/);
     expect(ui.querySelector('.evidence')?.textContent).toContain('Historical results');

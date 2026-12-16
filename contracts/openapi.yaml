@@ -1,14 +1,15 @@
 openapi: 3.1.0
 info:
   title: ModelPort chat
-  version: 1.2.0
+  version: 1.3.0
   description: |
     All POSTs require a matching HTTP Origin and X-CSRF-Token from bootstrap.
     Send host-only HttpOnly SameSite=Strict cookies on path / including MP_CSRF
     and, after guest creation, MP_SESSION. No Secure flag on local HTTP.
     Local mode accepts localhost and 127.0.0.1 with matching Host and port.
     Hosted mode requires HTTPS Origin matching the configured hostname for POSTs,
-    sets Secure cookies and sits behind Cloudflare Access.
+    sets Secure cookies and allows anonymous visitors. Google login uses a
+    separate short-lived SameSite=Lax cookie scoped to the callback.
     Signed-in sessions use MP_ACCOUNT. Login and logout rotate the CSRF token.
     No automatic retries. Refresh bootstrap before a new attempt.
     Chat requests over 65536 bytes fail with 413. Problems contain no input text.
@@ -106,6 +107,10 @@ paths:
       operationId: requestCode
       parameters:
         - { $ref: '#/components/parameters/Csrf' }
+        - name: X-Turnstile-Token
+          in: header
+          description: Fresh email action token required for each send and resend on the hosted site.
+          schema: { type: string, maxLength: 2048 }
       requestBody:
         required: true
         content:
@@ -132,9 +137,9 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Bootstrap' }
         default: { $ref: '#/components/responses/Problem' }
-  /api/auth/access:
+  /api/auth/google:
     post:
-      operationId: signInWithAccess
+      operationId: startGoogleSignIn
       parameters:
         - { $ref: '#/components/parameters/Csrf' }
       requestBody:
@@ -144,10 +149,34 @@ paths:
             schema: { $ref: '#/components/schemas/Empty' }
       responses:
         '200':
-          description: Start an account session with an allowlisted, signed Cloudflare Access assertion.
+          description: Establish a five-minute single-use login and navigate to the returned Google URL in this browser.
+          headers:
+            Set-Cookie:
+              description: Host-only __Secure-MP_OIDC with HttpOnly, Secure and SameSite=Lax.
+              schema: { type: string }
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/Bootstrap' }
+              schema:
+                type: object
+                required: [url]
+                properties:
+                  url: { type: string, format: uri, pattern: '^https://accounts[.]google[.]com/o/oauth2/v2/auth[?]' }
+        default: { $ref: '#/components/responses/Problem' }
+  /api/auth/google/callback:
+    get:
+      operationId: completeGoogleSignIn
+      description: Google returns a code or error and state. A valid browser binding and state are required before token exchange.
+      parameters:
+        - { name: state, in: query, required: true, schema: { type: string } }
+        - { name: code, in: query, schema: { type: string } }
+        - { name: error, in: query, schema: { type: string } }
+      responses:
+        '303':
+          description: Success rotates the account and CSRF cookies. Sensitive parameters never appear in the destination.
+          headers:
+            Location:
+              required: true
+              schema: { type: string, enum: ['/', '/?signin=cancelled', '/?signin=failed'] }
         default: { $ref: '#/components/responses/Problem' }
   /api/auth/logout:
     post:
@@ -344,8 +373,8 @@ components:
         limits: { $ref: '#/components/schemas/Limits' }
         available: { type: boolean }
         sessionActive: { type: boolean }
-        authEnabled: { type: boolean }
-        accessEmail: { type: [string, 'null'] }
+        authEnabled: { type: boolean, description: Email code sign-in is configured. }
+        googleEnabled: { type: boolean, description: Google OpenID Connect sign-in is configured. }
         localMail: { type: boolean }
         account:
           anyOf:
@@ -357,9 +386,9 @@ components:
     Problem:
       description: |
         400 invalid_request, 401 session_expired, sign-in required, invalid_code or account_changed,
-        403 forbidden (Origin/CSRF) or verification_failed (hosted guest),
+        403 forbidden (Origin/CSRF) or verification_failed (hosted guest or email),
         404 not_found (unknown or foreign ID), 409 duplicate_request or version_conflict,
-        413 payload_too_large or library_full, 415 unsupported_media_type, 503 unavailable.
+        413 payload_too_large or library_full, 415 unsupported_media_type, 429 rate_limited, 503 unavailable.
       content:
         application/problem+json:
           schema:

@@ -31,7 +31,8 @@ async function client() {
     return r.json();
   }
   boot = await call('bootstrap', 200);
-  assert(boot.localMail && !boot.account);
+  assert(boot.localMail && boot.authEnabled && !boot.account);
+  assert.equal(boot.googleEnabled, false);
   const email = randomUUID() + '@example.test';
   await call('auth/request', 202, { email });
   let message;

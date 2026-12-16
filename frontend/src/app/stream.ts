@@ -88,7 +88,7 @@ export interface Bootstrap extends Provider {
   sessionActive: boolean;
   csrfToken: string;
   authEnabled?: boolean;
-  accessEmail?: string | null;
+  googleEnabled?: boolean;
   account?: Account | null;
   localMail?: boolean;
   turnstileSiteKey?: string | null;

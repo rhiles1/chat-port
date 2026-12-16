@@ -6,9 +6,10 @@ import { Account, Bootstrap, ChatError, SessionExpired } from './stream';
 export class VersionConflict extends ChatError {}
 class StorageLimit extends ChatError {}
 
-async function call<T>(path: string, csrf: string, body?: object, owner?: string): Promise<T> {
+async function call<T>(path: string, csrf: string, body?: object, owner?: string, token?: string): Promise<T> {
   const headers: Record<string, string> = {};
   if (owner) headers['X-ModelPort-Account'] = owner;
+  if (token && path === 'auth/request') headers['X-Turnstile-Token'] = token;
   if (body) {
     headers['Content-Type'] = 'application/json';
     headers['X-CSRF-Token'] = csrf;
@@ -25,8 +26,11 @@ async function call<T>(path: string, csrf: string, body?: object, owner?: string
   if (path === 'auth/verify' && [400, 401, 403].includes(response.status)) {
     throw new ChatError('That code is invalid or expired. Check your email or request a new code.');
   }
-  if (path === 'auth/access' && [401, 403].includes(response.status)) {
-    throw new ChatError('We couldn’t verify that identity. Continue with an email code instead.');
+  if (path === 'auth/request' && response.status === 403) {
+    const error = await response.json().catch(() => null);
+    if (error?.code === 'verification_failed') {
+      throw new ChatError('Browser verification failed. Try sending the code again.');
+    }
   }
   if ([401, 403].includes(response.status)) {
     throw new SessionExpired('Your session changed. Please sign in again.');
@@ -61,7 +65,8 @@ export function fits(chat: Chat): boolean {
 export class Workspace {
   readonly account = signal<Account | null>(null);
   readonly authEnabled = signal(false);
-  readonly accessEmail = signal<string | null>(null);
+  readonly googleEnabled = signal(false);
+  readonly turnstileSiteKey = signal<string | null>(null);
   readonly localMail = signal(false);
   readonly loaded = signal(false);
   readonly syncError = signal('');
@@ -105,7 +110,8 @@ export class Workspace {
     if (this.owner() !== owner) this.reset();
     this.csrf = info.csrfToken;
     this.authEnabled.set(!!info.authEnabled);
-    this.accessEmail.set(info.accessEmail ?? null);
+    this.googleEnabled.set(!!info.googleEnabled);
+    this.turnstileSiteKey.set(info.turnstileSiteKey ?? null);
     this.localMail.set(!!info.localMail);
     this.account.set(info.account ?? null);
     const generation = this.generation;
@@ -148,9 +154,23 @@ export class Workspace {
     } catch { /* Keep this selection in memory. */ }
   }
 
-  requestCode(email: string) { return call<void>('auth/request', this.csrf, { email }); }
+  requestCode(email: string, token?: string) {
+    if (this.turnstileSiteKey() && !token) throw new ChatError('Please complete browser verification.');
+    return call<void>('auth/request', this.csrf, { email }, undefined, token);
+  }
   verify(email: string, code: string) { return call<Bootstrap>('auth/verify', this.csrf, { email, code }); }
-  access() { return call<Bootstrap>('auth/access', this.csrf, {}); }
+  async google(): Promise<string> {
+    const result = await call<{ url: string }>('auth/google', this.csrf, {});
+    const invalid = new ChatError('We couldn’t start Google sign-in safely. Please try again.');
+    let destination: URL;
+    try {
+      destination = new URL(result.url);
+    } catch { throw invalid; }
+    if (destination.origin !== 'https://accounts.google.com' ||
+        destination.pathname !== '/o/oauth2/v2/auth' ||
+        destination.username || destination.password || destination.hash) throw invalid;
+    return destination.href;
+  }
   logout() { return call<Bootstrap>('auth/logout', this.csrf, {}, this.requireOwner()); }
   settings(displayName: string, theme: Account['theme']) {
     return call<Bootstrap>('account', this.csrf, { displayName, theme }, this.requireOwner());

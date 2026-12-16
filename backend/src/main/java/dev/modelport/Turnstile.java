@@ -57,15 +57,23 @@ final class Turnstile {
     }
 
     void requireGuestVerification(HttpServletRequest request) {
+        requireVerification(request, "guest");
+    }
+
+    void requireEmailVerification(HttpServletRequest request) {
+        requireVerification(request, "email");
+    }
+
+    private void requireVerification(HttpServletRequest request, String action) {
         if (siteKey == null) return; // Local HTTP never reads a secret or calls Siteverify.
         var tokens = Collections.list(request.getHeaders("X-Turnstile-Token"));
         if (tokens.size() != 1 || tokens.getFirst().isBlank() || tokens.getFirst().length() > 2048
-                || !verify(tokens.getFirst())) {
-            throw new ApiError(403, "verification_failed", "Please verify again to start a guest session.");
+                || !verify(tokens.getFirst(), action)) {
+            throw new ApiError(403, "verification_failed", "Please verify again to continue.");
         }
     }
 
-    private boolean verify(String token) {
+    private boolean verify(String token, String action) {
         // No remote IP, cookies, prompts or client metadata are forwarded.
         String form = "secret=" + URLEncoder.encode(secret, StandardCharsets.UTF_8)
                 + "&response=" + URLEncoder.encode(token, StandardCharsets.UTF_8);
@@ -79,7 +87,7 @@ final class Turnstile {
                 if (reply.statusCode() != 200) return false;
                 var result = JSON.readTree(reply.body());
                 return result.path("success").isBoolean() && result.get("success").asBoolean()
-                        && "guest".equals(result.path("action").asString(""))
+                        && action.equals(result.path("action").asString(""))
                         && hostname.equals(result.path("hostname").asString(""));
             } finally {
                 if (!pending.isDone()) pending.cancel(true);

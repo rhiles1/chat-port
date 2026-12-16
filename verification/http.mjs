@@ -39,6 +39,9 @@ async function guest() {
   assert.equal(initial.model, 'demo');
   assert.equal(initial.available, true);
   assert.equal(initial.sessionActive, false);
+  assert.equal(initial.googleEnabled, false);
+  assert.equal(initial.authEnabled, false);
+  assert.ok(!('accessEmail' in initial));
   assert.ok(initial.csrfToken && jar.has('MP_CSRF'));
   csrf = initial.csrfToken;
   await problem(await request('chat/stream', {id: randomUUID(), body: payload}), 401);
@@ -63,6 +66,9 @@ async function problem(response, status) {
 
 const owner = await guest();
 const stranger = await guest();
+await problem(await owner('auth/google', {body: {}}), 503);
+await problem(await owner('auth/google', {body: {}, headers: {'X-CSRF-Token': 'bad'}}), 403);
+assert.equal((await owner('auth/access', {body: {}})).status, 404);
 const valid = { id: randomUUID(), body: payload };
 for (const [status, options] of [
   [403, {headers: {'X-CSRF-Token':'bad'}}],

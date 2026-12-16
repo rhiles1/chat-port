@@ -21,6 +21,7 @@ export class Info {
   readonly status = signal('Checking availability…');
   readonly ready = signal(false);
   readonly auth = signal(false);
+  readonly google = signal(false);
   readonly selected = signal(2);
   private readonly sharedLayers = [
     {
@@ -36,7 +37,7 @@ export class Info {
     {
       name: 'Spring Boot 4', role: 'Java API', tools: 'Java 25 · Spring MVC · REST · OpenAPI',
       headline: 'Own the request from start to stop',
-      detail: 'Java checks the guest session, origin, CSRF token and request ID before streaming. Stop cancels the active reply. If cancellation and completion arrive together, only the first outcome is recorded.'
+      detail: 'Java checks the session, origin, CSRF token and request ID before streaming. Stop cancels the active reply. If cancellation and completion arrive together, only the first outcome is recorded.'
     }
   ];
   readonly layers = computed(() => {
@@ -61,8 +62,9 @@ export class Info {
   constructor() {
     document.documentElement.classList.toggle('dark', darkMode());
     // The overview needs only public provider state, never conversation history.
-    void bootstrap().then(({ model, available, authEnabled, account, accessEmail }) => {
-      this.auth.set(!!(authEnabled || account || accessEmail));
+    void bootstrap().then(({ model, available, authEnabled, account, googleEnabled }) => {
+      this.auth.set(!!(authEnabled || account || googleEnabled));
+      this.google.set(!!googleEnabled);
       if (account) {
         const dark = account.theme === 'system'
           ? !!globalThis.matchMedia?.('(prefers-color-scheme: dark)').matches : account.theme === 'dark';

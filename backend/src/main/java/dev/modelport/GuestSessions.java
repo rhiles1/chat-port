@@ -31,26 +31,26 @@ final class GuestSessions {
     private final ChatOrigin origin;
     private final Turnstile turnstile;
     private final LoginDelivery delivery;
-    private final AccessIdentity access;
+    private final GoogleLogin google;
     private static final SecureRandom RANDOM = new SecureRandom();
 
     GuestSessions(StringRedisTemplate redis, ChatProvider provider, ChatOrigin origin, Turnstile turnstile,
-                  LoginDelivery delivery, AccessIdentity access) {
+                  LoginDelivery delivery, GoogleLogin google) {
         this.redis = redis;
         this.provider = provider;
         this.origin = origin;
         this.turnstile = turnstile;
         this.delivery = delivery;
-        this.access = access;
+        this.google = google;
     }
 
     record Bootstrap(String model, boolean available, boolean sessionActive, String csrfToken,
                      ChatProvider.Limits limits, String turnstileSiteKey, boolean authEnabled,
-                     AccountIdentity account, String accessEmail, boolean localMail) {}
+                     AccountIdentity account, boolean googleEnabled, boolean localMail) {}
 
-    private Bootstrap describe(boolean active, String csrf, String accessEmail) {
+    private Bootstrap describe(boolean active, String csrf) {
         return new Bootstrap(provider.model(), provider.available(), active, csrf, provider.limits(), turnstile.siteKey(),
-                delivery.enabled(), AccountIdentity.current(), accessEmail, !origin.hosted() && delivery.localMail());
+                delivery.enabled(), AccountIdentity.current(), google.enabled(), !origin.hosted() && delivery.localMail());
     }
 
     Bootstrap bootstrap(HttpServletRequest request, HttpServletResponse response) {
@@ -60,7 +60,7 @@ final class GuestSessions {
             csrf = token();
             setCookie(response, CSRF, csrf);
         }
-        return describe(lookup(request) != null, csrf, access.email(request));
+        return describe(lookup(request) != null, csrf);
     }
 
     Bootstrap guest(HttpServletRequest request, HttpServletResponse response) {
@@ -71,20 +71,19 @@ final class GuestSessions {
             redis.opsForValue().set(key(value), UUID.randomUUID().toString(), TTL);
             setCookie(response, GUEST, value);
         }
-        return describe(true, csrf, null);
+        return describe(true, csrf);
     }
 
     Bootstrap accountChanged(HttpServletRequest request, HttpServletResponse response) {
         String guest = cookie(request, GUEST);
-        if (guest != null) {
-            redis.delete(key(guest));
-            response.addHeader(HttpHeaders.SET_COOKIE, ResponseCookie.from(GUEST, "").httpOnly(true)
-                    .secure(origin.hosted()).path("/").sameSite("Strict").maxAge(Duration.ZERO).build().toString());
-        }
+        if (guest != null) redis.delete(key(guest));
+        // Strict cookies can be absent on a cross-site sign-in redirect.
+        response.addHeader(HttpHeaders.SET_COOKIE, ResponseCookie.from(GUEST, "").httpOnly(true)
+                .secure(origin.hosted()).path("/").sameSite("Strict").maxAge(Duration.ZERO).build().toString());
         String csrf = token();
         setCookie(response, CSRF, csrf);
         boolean signedIn = AccountIdentity.current() != null;
-        return describe(signedIn, csrf, signedIn ? null : access.email(request));
+        return describe(signedIn, csrf);
     }
 
     UUID requireGuest(HttpServletRequest request) {
