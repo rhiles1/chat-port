@@ -2,6 +2,8 @@
 
 ModelPort streams replies from **Gemma 3 12B · Local** through Spring Boot and Nginx into an Angular workspace. The optional GPU profile runs Ollama on a private Docker network with cloud features disabled. The base configuration runs the deterministic Java demo. No hosted inference, account or API key is required.
 
+Open [Inside ModelPort](http://localhost:8080/info) or select **Tech stack** in chat. Select a layer to trace a message from Angular to Ollama. **Print** includes all four layers and a measured GPU run on one sheet. The status comes from the active provider. The benchmark describes a previous run on the hardware shown.
+
 ## Run on Windows
 
 Use Docker Desktop with Linux containers and Compose v2. Run the commands in PowerShell from the repository root. The initial build downloads dependencies and container images.

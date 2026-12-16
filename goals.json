@@ -132,5 +132,17 @@
     "evidence": "docs/progress.md#l4",
     "lastVerifiedRevision": "3c6f2c0d93b9046b904f5563c7becd1a29aa780d",
     "next": "Leave the local profile running"
+  },
+  {
+    "id": "P1",
+    "goal": "Interactive, printable engineering overview",
+    "dependsOn": [
+      "L4"
+    ],
+    "status": "verified",
+    "role": "master",
+    "evidence": "docs/progress.md#p1",
+    "lastVerifiedRevision": "a1c4c617ad113d46e7f0d08a107d1883ca209a4f",
+    "next": "Refresh the measured results when the model or hardware changes"
   }
 ]
