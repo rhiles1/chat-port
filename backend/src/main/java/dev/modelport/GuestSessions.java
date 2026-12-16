@@ -9,7 +9,9 @@ import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.util.Base64;
+import java.util.Collections;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -28,20 +30,27 @@ final class GuestSessions {
     private final ChatProvider provider;
     private final ChatOrigin origin;
     private final Turnstile turnstile;
-    private final SecureRandom random = new SecureRandom();
+    private final LoginDelivery delivery;
+    private final AccessIdentity access;
+    private static final SecureRandom RANDOM = new SecureRandom();
 
-    GuestSessions(StringRedisTemplate redis, ChatProvider provider, ChatOrigin origin, Turnstile turnstile) {
+    GuestSessions(StringRedisTemplate redis, ChatProvider provider, ChatOrigin origin, Turnstile turnstile,
+                  LoginDelivery delivery, AccessIdentity access) {
         this.redis = redis;
         this.provider = provider;
         this.origin = origin;
         this.turnstile = turnstile;
+        this.delivery = delivery;
+        this.access = access;
     }
 
     record Bootstrap(String model, boolean available, boolean sessionActive, String csrfToken,
-                     ChatProvider.Limits limits, String turnstileSiteKey) {}
+                     ChatProvider.Limits limits, String turnstileSiteKey, boolean authEnabled,
+                     AccountIdentity account, String accessEmail, boolean localMail) {}
 
-    private Bootstrap describe(boolean active, String csrf) {
-        return new Bootstrap(provider.model(), provider.available(), active, csrf, provider.limits(), turnstile.siteKey());
+    private Bootstrap describe(boolean active, String csrf, String accessEmail) {
+        return new Bootstrap(provider.model(), provider.available(), active, csrf, provider.limits(), turnstile.siteKey(),
+                delivery.enabled(), AccountIdentity.current(), accessEmail, !origin.hosted() && delivery.localMail());
     }
 
     Bootstrap bootstrap(HttpServletRequest request, HttpServletResponse response) {
@@ -51,7 +60,7 @@ final class GuestSessions {
             csrf = token();
             setCookie(response, CSRF, csrf);
         }
-        return describe(lookup(request) != null, csrf);
+        return describe(lookup(request) != null, csrf, access.email(request));
     }
 
     Bootstrap guest(HttpServletRequest request, HttpServletResponse response) {
@@ -62,7 +71,20 @@ final class GuestSessions {
             redis.opsForValue().set(key(value), UUID.randomUUID().toString(), TTL);
             setCookie(response, GUEST, value);
         }
-        return describe(true, csrf);
+        return describe(true, csrf, null);
+    }
+
+    Bootstrap accountChanged(HttpServletRequest request, HttpServletResponse response) {
+        String guest = cookie(request, GUEST);
+        if (guest != null) {
+            redis.delete(key(guest));
+            response.addHeader(HttpHeaders.SET_COOKIE, ResponseCookie.from(GUEST, "").httpOnly(true)
+                    .secure(origin.hosted()).path("/").sameSite("Strict").maxAge(Duration.ZERO).build().toString());
+        }
+        String csrf = token();
+        setCookie(response, CSRF, csrf);
+        boolean signedIn = AccountIdentity.current() != null;
+        return describe(signedIn, csrf, signedIn ? null : access.email(request));
     }
 
     UUID requireGuest(HttpServletRequest request) {
@@ -75,22 +97,24 @@ final class GuestSessions {
     }
 
     private UUID lookup(HttpServletRequest request) {
+        UUID account = AccountIdentity.currentId();
+        if (account != null) return account;
         String guest = cookie(request, GUEST);
         if (guest == null) return null;
         String ref = redis.opsForValue().get(key(guest));
         return ref == null ? null : UUID.fromString(ref);
     }
 
-    private String requireMutation(HttpServletRequest request) {
+    String requireMutation(HttpServletRequest request) {
         origin.check(request, true);
         String csrf = cookie(request, CSRF);
-        if (csrf == null || !csrf.equals(request.getHeader("X-CSRF-Token"))) {
+        if (csrf == null || !Collections.list(request.getHeaders("X-CSRF-Token")).equals(List.of(csrf))) {
             throw new ApiError(403, "forbidden", "Refresh the chat before continuing.");
         }
         return csrf;
     }
 
-    private static String cookie(HttpServletRequest request, String name) {
+    static String cookie(HttpServletRequest request, String name) {
         if (request.getCookies() == null) return null;
         String value = null;
         for (Cookie cookie : request.getCookies()) {
@@ -108,16 +132,20 @@ final class GuestSessions {
         response.addHeader(HttpHeaders.SET_COOKIE, builder.build().toString());
     }
 
-    private String token() {
+    static String token() {
         byte[] bytes = new byte[32];
-        random.nextBytes(bytes);
+        RANDOM.nextBytes(bytes);
         return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     }
 
     static String key(String guest) {
+        return "mp:guest:" + digest(guest);
+    }
+
+    static String digest(String guest) {
         try {
             var hash = MessageDigest.getInstance("SHA-256").digest(guest.getBytes(StandardCharsets.US_ASCII));
-            return "mp:guest:" + HexFormat.of().formatHex(hash);
+            return HexFormat.of().formatHex(hash);
         } catch (NoSuchAlgorithmException impossible) {
             throw new AssertionError(impossible);
         }
