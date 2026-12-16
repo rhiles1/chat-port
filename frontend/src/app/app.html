@@ -11,7 +11,7 @@
         <svg lucidePanelLeft></svg>
       </button>
     </div>
-    <button class="primary new" data-testid="new-chat" (click)="open(null)" [disabled]="request()">
+    <button class="primary new" data-testid="new-chat" (click)="open(null)" [disabled]="busy() || !!history.unsaved()">
       <svg lucidePlus></svg> New chat
     </button>
     <label class="search">
@@ -20,19 +20,33 @@
         [value]="query()" (input)="query.set(search.value)" data-testid="search">
       @if (!query()) { <kbd>Ctrl K</kbd> }
     </label>
-    <h2>Recent chats</h2>
-    <nav aria-label="Recent chats">
+    @if (history.account() || history.chats().length || archived()) {
+      <div class="filters" role="group" aria-label="Filter chats">
+        <button data-testid="recent-chats" [attr.aria-pressed]="!archived()" (click)="archived.set(false)">Recent</button>
+        <button data-testid="archived-chats" [attr.aria-pressed]="archived()" (click)="archived.set(true)">
+          <svg lucideArchive></svg>Archived
+        </button>
+      </div>
+    } @else {
+      <h2>Recent chats</h2>
+    }
+    <nav [attr.aria-label]="archived() ? 'Archived chats' : 'Recent chats'">
       @for (chat of filtered(); track chat.id) {
         <button data-testid="conversation" [attr.aria-current]="chat.id === history.selected() ? 'page' : null"
-          [disabled]="request()" [title]="chat.title" (click)="open(chat.id)">
+          [disabled]="busy() || !!history.unsaved()" [title]="chat.title" (click)="open(chat.id)">
           <svg lucideMessageSquare></svg><span dir="auto">{{ chat.title }}</span>
         </button>
       } @empty {
         <div class="empty">
           <svg lucideMessagesSquare></svg>
-          @if (query()) {
+          @if (!history.loaded()) {
+            <span>Loading chats…</span>
+          } @else if (query()) {
             <strong>No chats found</strong>
             <span>Try another search.</span>
+          } @else if (archived()) {
+            <strong>No archived chats</strong>
+            <span>Archive a chat from its menu.</span>
           } @else {
             <strong>No chats yet</strong>
             <span>Your chats will appear here.</span>
@@ -41,18 +55,40 @@
       }
     </nav>
     @if (history.chats().length) {
-      <button class="clear" data-testid="clear-history" (click)="show('clear')" [disabled]="request()">
+      <button class="clear" data-testid="clear-history" (click)="show('clear')" [disabled]="busy() || !!history.syncError()">
         <svg lucideTrash></svg>Clear history
       </button>
     }
-    <footer>
-      <svg lucideLaptopMinimal></svg>
-      <div>
-        <strong>On this device</strong>
-        <p>{{ history.unavailable() ? 'Storage unavailable. New messages may be lost on refresh.'
-          : 'Chat history is saved only in this browser.' }}</p>
-      </div>
-    </footer>
+    @if (history.account(); as account) {
+      <footer class="profile">
+        <div class="sync-state"><svg lucideCloud></svg>
+          {{ history.syncError() ? 'Sync needs attention' : busy() ? 'Syncing…' : 'Synced to account' }}
+        </div>
+        <button data-testid="settings" aria-label="Account settings" (click)="accountDialog().open()" [disabled]="busy()">
+          <span class="avatar">{{ (account.displayName || account.email).slice(0, 1).toUpperCase() }}</span>
+          <span class="identity"><strong>{{ account.displayName || 'Your account' }}</strong>
+            <small>{{ account.email }}</small>
+          </span>
+          <svg lucideSettings></svg>
+        </button>
+      </footer>
+    } @else if (history.loaded()) {
+      <footer class="guest">
+        @if (history.authEnabled() || history.accessEmail()) {
+          <button data-testid="sign-in" (click)="accountDialog().open()" [disabled]="busy()">
+            <svg lucideUserRound></svg>Sign in to sync chats
+          </button>
+        }
+        <div class="device-note">
+          <svg lucideLaptopMinimal></svg>
+          <div>
+            <strong>On this device</strong>
+            <p>{{ history.unavailable() ? 'Storage unavailable. New messages may be lost on refresh.'
+              : 'Guest chats are saved only in this browser.' }}</p>
+          </div>
+        </div>
+      </footer>
+    }
   </aside>
 }
 
@@ -64,37 +100,44 @@
     }
     @if (history.current(); as chat) {
       <strong data-testid="chat-title" dir="auto">{{ chat.title }}</strong>
-      <button class="icon" title="Chat actions" aria-label="Chat actions" [disabled]="request()"
+      <button class="icon" title="Chat actions" aria-label="Chat actions" [disabled]="busy()"
         data-testid="chat-actions" [cdkMenuTriggerFor]="actions"><svg lucideEllipsis></svg></button>
       <ng-template #actions>
         <div cdkMenu class="menu">
-          <button cdkMenuItem data-testid="rename" (cdkMenuItemTriggered)="show('rename')">
-            <svg lucidePencil></svg>Rename
-          </button>
+          @if (!history.syncError()) {
+            <button cdkMenuItem data-testid="rename" (cdkMenuItemTriggered)="show('rename')">
+              <svg lucidePencil></svg>Rename
+            </button>
+            <button cdkMenuItem data-testid="archive" (cdkMenuItemTriggered)="archive(chat)">
+              <svg lucideArchive></svg>{{ chat.archived ? 'Unarchive' : 'Archive' }}
+            </button>
+          }
           <button cdkMenuItem data-testid="export-md" (cdkMenuItemTriggered)="download(chat, 'md')">
             <svg lucideFileText></svg>Export Markdown
           </button>
           <button cdkMenuItem data-testid="export-json" (cdkMenuItemTriggered)="download(chat, 'json')">
             <svg lucideBraces></svg>Export JSON
           </button>
-          <button cdkMenuItem class="danger" data-testid="delete" (cdkMenuItemTriggered)="show('delete')">
-            <svg lucideTrash></svg>Delete chat
-          </button>
+          @if (!history.syncError()) {
+            <button cdkMenuItem class="danger" data-testid="delete" (cdkMenuItemTriggered)="show('delete')">
+              <svg lucideTrash></svg>Delete chat
+            </button>
+          }
         </div>
       </ng-template>
     } @else if (!sidebar()) {
       <strong>ModelPort</strong>
     }
     <div class="tools">
-      <a routerLink="/info" class="stack-link" aria-label="Tech stack" title="Tech stack"
-         [target]="request() || draft() ? '_blank' : '_self'" rel="noopener">
+        <a routerLink="/info" class="stack-link" aria-label="Tech stack" title="Tech stack"
+         [target]="busy() || draft() || history.unsaved() ? '_blank' : '_self'" rel="noopener">
         <svg lucideLayers></svg><span>Tech stack</span>
       </a>
       <button class="icon keys" aria-label="Keyboard shortcuts" title="Keyboard shortcuts" (click)="show('keys')">
         <svg lucideKeyboard></svg>
       </button>
       <button class="icon" [attr.aria-label]="dark() ? 'Use light mode' : 'Use dark mode'"
-        [title]="dark() ? 'Use light mode' : 'Use dark mode'" data-testid="theme" (click)="switchTheme()">
+        [title]="dark() ? 'Use light mode' : 'Use dark mode'" data-testid="theme" (click)="switchTheme()" [disabled]="busy()">
         @if (dark()) { <svg lucideSun></svg> } @else { <svg lucideMoon></svg> }
       </button>
     </div>
@@ -137,7 +180,7 @@
                     (click)="copy(turn.reply)"><svg lucideCopy></svg></button>
                 }
                 @if (last) {
-                  <button data-testid="retry" class="retry" title="Retry" [disabled]="offline()"
+                  <button data-testid="retry" class="retry" title="Retry" [disabled]="offline() || busy() || !!history.syncError()"
                     (click)="submit(true)"><svg lucideRotateCcw></svg>Retry</button>
                 }
               </div>
@@ -184,6 +227,17 @@
           <button class="recheck" (click)="refresh()" data-testid="refresh-provider">Check again</button>
         </p>
       }
+      @if (history.syncError()) {
+        <div class="notice" data-testid="sync-error" role="alert">
+          {{ history.syncError() }}
+          @if (history.unsaved() && history.canCopy()) {
+            <button class="recheck" data-testid="sync-copy" (click)="saveCopy()" [disabled]="busy()">Save a copy</button>
+          }
+          <button class="recheck" data-testid="sync-refresh" (click)="refresh()" [disabled]="busy()">
+            {{ history.unsaved() ? 'Discard and reload' : 'Refresh' }}
+          </button>
+        </div>
+      }
       @if (history.unavailable()) {
         <p class="notice" role="alert">Browser storage unavailable. Changes may be lost on refresh.</p>
       }
@@ -224,12 +278,14 @@
         </div>
       </div>
       <p class="hint"><kbd>Enter</kbd> to send <span>·</span> <kbd>Shift + Enter</kbd> for a new line</p>
-      <p class="device">History stays in this browser.</p>
+      <p class="device">{{ history.account() ? 'Chats sync to your account.' : 'History stays in this browser.' }}</p>
     </div>
   </section>
 </main>
 
 @if (toast()) { <div class="toast" role="status">{{ toast() }}</div> }
+
+<mp-account-dialog (changed)="sessionChanged($event)" (expired)="expire()" (notice)="notify($event)" />
 
 <dialog #dialog aria-labelledby="dialogTitle">
   <form (submit)="$event.preventDefault(); confirm()">
@@ -242,11 +298,11 @@
       }
       @case ('delete') {
         <h2 id="dialogTitle">Delete chat?</h2>
-        <p>“{{ history.current()?.title }}” will be removed from this browser. This can’t be undone.</p>
+        <p>“{{ history.current()?.title }}” will be removed from {{ history.account() ? 'your account on all devices' : 'this browser' }}. This can’t be undone.</p>
       }
       @case ('clear') {
         <h2 id="dialogTitle">Clear history?</h2>
-        <p>All chats in this browser will be permanently deleted.</p>
+        <p>All chats in {{ history.account() ? 'your account on every device' : 'this browser' }}, including archived chats, will be permanently deleted.</p>
       }
       @case ('keys') {
         <h2 id="dialogTitle">Keyboard shortcuts</h2>
@@ -267,7 +323,7 @@
       <div class="dialog-actions">
         <button type="button" (click)="dialog.close()">Cancel</button>
         <button type="submit" data-testid="confirm" class="primary" [class.destructive]="modal() !== 'rename'"
-          [disabled]="modal() === 'rename' && !name().trim()">
+          [disabled]="updating() || (modal() === 'rename' && !name().trim())">
           {{ modal() === 'rename' ? 'Save' : modal() === 'delete' ? 'Delete chat' : 'Clear history' }}
         </button>
       </div>

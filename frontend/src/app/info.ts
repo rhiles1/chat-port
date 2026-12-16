@@ -20,12 +20,13 @@ export class Info {
   readonly model = signal<Provider['model'] | null>(null);
   readonly status = signal('Checking availability…');
   readonly ready = signal(false);
+  readonly auth = signal(false);
   readonly selected = signal(2);
   private readonly sharedLayers = [
     {
       name: 'Angular 22', role: 'Browser', tools: 'TypeScript · Signals · CDK · SCSS',
-      headline: 'Save chat history in the browser',
-      detail: 'Angular sends the message and recent context to the API. It decodes incoming UTF-8 text and stores the conversation in IndexedDB. Search, rename and exports run in the browser.'
+      headline: 'Keep guest chats in the browser',
+      detail: 'Angular sends the message and recent context to the API. It decodes incoming UTF-8 text and stores guest conversations in IndexedDB. Search and exports run in the browser.'
     },
     {
       name: 'Nginx', role: 'Gateway', tools: 'Same origin · Reverse proxy',
@@ -60,7 +61,13 @@ export class Info {
   constructor() {
     document.documentElement.classList.toggle('dark', darkMode());
     // The overview needs only public provider state, never conversation history.
-    void bootstrap().then(({ model, available }) => {
+    void bootstrap().then(({ model, available, authEnabled, account, accessEmail }) => {
+      this.auth.set(!!(authEnabled || account || accessEmail));
+      if (account) {
+        const dark = account.theme === 'system'
+          ? !!globalThis.matchMedia?.('(prefers-color-scheme: dark)').matches : account.theme === 'dark';
+        document.documentElement.classList.toggle('dark', dark);
+      }
       this.model.set(model);
       this.ready.set(available);
       const name = model === 'demo' ? 'Demo' : 'Gemma 3 12B';

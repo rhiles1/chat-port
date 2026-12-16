@@ -4,16 +4,19 @@ import {
 import { CdkTrapFocus } from '@angular/cdk/a11y';
 import { RouterLink } from '@angular/router';
 import { darkMode } from './theme';
+import { AccountDialog } from './account-dialog';
+import { fits, VersionConflict, Workspace } from './account';
 import { CdkMenu, CdkMenuItem, CdkMenuTrigger } from '@angular/cdk/menu';
 import {
-  LucideArrowDown, LucideArrowUp, LucideBraces, LucideCopy, LucideEllipsis,
+  LucideArchive, LucideArrowDown, LucideArrowUp, LucideBraces, LucideCopy, LucideEllipsis,
+  LucideCloud, LucideSettings, LucideUserRound,
   LucideFileText, LucideKeyboard, LucideLaptopMinimal, LucideLayers, LucideMessageSquare,
   LucideMessagesSquare, LucideMoon, LucidePanelLeft, LucidePencil, LucidePlus,
   LucideRotateCcw, LucideSearch, LucideSquare, LucideSun, LucideTrash, LucideX
 } from '@lucide/angular';
 import { bytes, context, download, Provider } from './conversation';
-import { Chat, HistoryStore, matches, titleFrom, Turn } from './history';
-import { bootstrap, ChatError, isHosted, ReplyRequest, Unavailable } from './stream';
+import { Chat, matches, titleFrom, Turn } from './history';
+import { Bootstrap, bootstrap, ChatError, isHosted, ReplyRequest, SessionExpired, Unavailable } from './stream';
 import { verifyGuest } from './turnstile';
 
 type Modal = 'rename' | 'delete' | 'clear' | 'keys';
@@ -21,7 +24,9 @@ type Modal = 'rename' | 'delete' | 'clear' | 'keys';
 @Component({
   selector: 'mp-root',
   templateUrl: './app.html',
+  providers: [Workspace],
   imports: [
+    AccountDialog, LucideArchive, LucideCloud, LucideSettings, LucideUserRound,
     CdkMenu, CdkMenuItem, CdkMenuTrigger, CdkTrapFocus, RouterLink, LucideLayers,
     LucideArrowDown, LucideArrowUp, LucideBraces, LucideCopy, LucideEllipsis,
     LucideFileText, LucideKeyboard, LucideLaptopMinimal, LucideMessageSquare,
@@ -32,6 +37,7 @@ type Modal = 'rename' | 'delete' | 'clear' | 'keys';
     '(window:online)': 'offline.set(false)',
     '(window:offline)': 'offline.set(true)',
     '(window:keydown)': 'shortcut($event)',
+    '(window:focus)': 'refocus()',
   }
 })
 export class App {
@@ -42,12 +48,19 @@ export class App {
   private readonly composer = viewChild.required<ElementRef<HTMLTextAreaElement>>('composer');
   private readonly search = viewChild<ElementRef<HTMLInputElement>>('search');
   private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
+  readonly accountDialog = viewChild.required(AccountDialog);
   private readonly renameInput = viewChild<ElementRef<HTMLInputElement>>('renameInput');
   private readonly toggle = viewChild<ElementRef<HTMLButtonElement>>('toggle');
   private readonly screen = globalThis.matchMedia?.('(max-width: 760px)');
+  private readonly appearance = globalThis.matchMedia?.('(prefers-color-scheme: dark)');
+  private readonly sessionChanges = window.BroadcastChannel ? new BroadcastChannel('modelport-session') : null;
   private notification?: number;
+  private refreshId = 0;
 
-  readonly history = inject(HistoryStore);
+  readonly history = inject(Workspace);
+  readonly archived = signal(false);
+  readonly updating = signal(false);
+  readonly busy = computed(() => !!this.request() || this.checking() || this.updating());
   readonly hosted = isHosted();
   readonly query = signal('');
   readonly draft = signal('');
@@ -79,8 +92,9 @@ export class App {
   readonly name = signal('');
   readonly modalError = signal('');
   readonly download = download;
-  readonly filtered = computed(() => this.history.chats().filter(chat => matches(chat, this.query())));
-  readonly sendable = computed(() => this.history.loaded() && !this.request() && !this.checking() &&
+  readonly filtered = computed(() => this.history.chats().filter(chat =>
+    !!chat.archived === this.archived() && matches(chat, this.query())));
+  readonly sendable = computed(() => this.history.loaded() && !this.busy() && !this.history.syncError() &&
     this.draft().trim().length > 0 && !this.tooLong() && !this.offline());
 
   constructor() {
@@ -90,31 +104,99 @@ export class App {
       this.sidebar.set(!this.mobile());
     };
     this.screen?.addEventListener('change', onChange);
+    const useSystemTheme = () => {
+      if (this.history.account()?.theme === 'system') this.applyTheme();
+    };
+    this.appearance?.addEventListener('change', useSystemTheme);
+    if (this.sessionChanges) this.sessionChanges.onmessage = () => this.expire();
     this.destroyRef.onDestroy(() => {
+      this.sessionChanges?.close();
+      this.appearance?.removeEventListener('change', useSystemTheme);
       this.screen?.removeEventListener('change', onChange);
       window.clearTimeout(this.notification);
       this.request()?.abort.abort();
     });
-    void this.history.load().then(() => this.scroll());
     void this.refresh();
   }
 
-  private async checkModel(signal?: AbortSignal) {
-    const info = await bootstrap(signal);
-    const { model, available, limits } = info;
-    this.provider.set({ model, available, limits });
-    return info;
+  private clearView(): void {
+    this.draft.set('');
+    this.query.set('');
+    this.name.set('');
+    this.skipped.set(false);
+    this.archived.set(false);
+    if (this.dialog().nativeElement.open) this.dialog().nativeElement.close();
+    this.accountDialog().close();
   }
 
-  async refresh(): Promise<void> {
+  private async apply(info: Bootstrap, reload = false): Promise<void> {
+    const changed = info.account?.id !== this.history.owner();
+    const initial = !this.history.loaded();
+    if (changed) this.clearView();
+    const { model, available, limits } = info;
+    this.provider.set({ model, available, limits });
+    await this.history.apply(info, reload);
+    if (changed || info.account) this.applyTheme();
+    if (changed || initial) {
+      this.archived.set(!!this.history.current()?.archived);
+      this.scroll();
+    }
+  }
+
+  async sessionChanged(info: Bootstrap): Promise<void> {
+    this.refreshId++;
+    this.checking.set(false);
+    this.updating.set(true);
+    const changed = info.account?.id !== this.history.owner();
+    if (changed) this.sessionChanges?.postMessage('changed');
+    try {
+      await this.apply(info, changed);
+      this.notify(changed ? (info.account ? 'Signed in' : 'Signed out') : 'Settings saved');
+    } catch (error) {
+      this.handleError(error);
+    } finally {
+      this.updating.set(false);
+    }
+  }
+
+  expire(): void {
+    this.refreshId++;
+    this.checking.set(false);
+    this.request()?.abort.abort();
+    this.request.set(null);
+    this.clearView();
+    this.history.reset();
+    this.applyTheme();
+    this.notify('Your session changed. Checking your sign-in…');
+    void this.refresh();
+  }
+
+  refocus(): void {
+    if ((this.history.authEnabled() || this.history.accessEmail() || this.history.account())
+      && !this.accountDialog().busy() && !this.busy()) {
+      void this.refresh(false);
+    }
+  }
+
+  async refresh(manual = true): Promise<void> {
     if (this.request() || this.checking()) return;
+    const id = ++this.refreshId;
     this.checking.set(true);
     try {
-      await this.checkModel();
-    } catch {
+      const info = await bootstrap();
+      if (id !== this.refreshId || this.destroyRef.destroyed) return;
+      const reload = manual || (!this.history.unsaved() && !this.dialog().nativeElement.open);
+      await this.apply(info, reload);
+    } catch (error) {
+      if (id !== this.refreshId || this.destroyRef.destroyed) return;
+      if (error instanceof SessionExpired) {
+        this.clearView();
+        this.history.reset();
+        this.applyTheme();
+      }
       this.provider.set(null);
     } finally {
-      this.checking.set(false);
+      if (id === this.refreshId) this.checking.set(false);
     }
   }
 
@@ -122,7 +204,25 @@ export class App {
     document.documentElement.classList.toggle('dark', this.dark());
   }
 
-  switchTheme(): void {
+  private applyTheme(): void {
+    const theme = this.history.account()?.theme;
+    this.dark.set(!theme ? darkMode() : theme === 'system' ? !!this.appearance?.matches : theme === 'dark');
+    this.updateTheme();
+  }
+
+  async switchTheme(): Promise<void> {
+    const account = this.history.account();
+    if (account) {
+      this.updating.set(true);
+      try {
+        await this.apply(await this.history.settings(account.displayName, this.dark() ? 'light' : 'dark'));
+      } catch (error) {
+        this.handleError(error);
+      } finally {
+        this.updating.set(false);
+      }
+      return;
+    }
     this.dark.update(value => !value);
     this.updateTheme();
     try {
@@ -144,6 +244,7 @@ export class App {
     this.query.set('');
     this.draft.set('');
     this.skipped.set(false);
+    if (!id) this.archived.set(false);
     this.history.select(id);
     if (this.mobile()) this.sidebar.set(false);
     if (focus) this.afterRender(() => this.composer().nativeElement.focus());
@@ -174,7 +275,8 @@ export class App {
   }
 
   async submit(retry = false): Promise<void> {
-    if (this.request() || this.checking() || this.offline() || (!retry && !this.sendable())) return;
+    if (this.busy() || this.history.syncError() || this.offline() || (!retry && !this.sendable())) return;
+    const owner = this.history.owner();
     const current = this.history.current();
     const chat: Chat = current ?? {
       id: crypto.randomUUID(), title: titleFrom(this.draft()), updated: Date.now(), turns: []
@@ -183,6 +285,10 @@ export class App {
     if (!user) return;
 
     const previous = retry ? chat.turns.slice(0, -1) : chat.turns;
+    if (owner && !fits({ ...chat, turns: [...previous, { user, reply: '', state: 'complete' }] })) {
+      this.notify('Chat limit reached. Start a new chat to continue.');
+      return;
+    }
     this.skipped.set(false);
     const active = new ReplyRequest();
     this.request.set(active);
@@ -192,14 +298,22 @@ export class App {
     let reply = '';
     const save = (state: Turn['state'], error?: string) => {
       const turns = [...previous, { user, reply, state, error }];
-      void this.history.save({ ...chat, turns, updated: Date.now() });
+      if (this.request() !== active || owner !== this.history.owner()) return;
+      const saved = this.history.save({ ...chat, turns, updated: Date.now() });
       if (this.atBottom()) this.scroll();
+      return saved;
     };
     this.atBottom.set(true);
     save('pending');
     try {
-      const info = await this.checkModel(active.signal);
+      const info = await bootstrap(active.signal);
       active.signal.throwIfAborted();
+      if (info.account?.id !== owner) {
+        await this.apply(info, true);
+        this.notify('Your sign-in changed. The message was not sent.');
+        return;
+      }
+      await this.apply(info);
       if (!info.available) throw new Unavailable('Chat is unavailable. Please try again later.');
       if (user.length > info.limits.maxMessageChars || bytes(user) > info.limits.maxInputBytes) {
         throw new ChatError('This message exceeds the input limit. Send a shorter message.');
@@ -217,18 +331,22 @@ export class App {
           this.verifying.set(false);
         }
       });
-      save(active.stopped ? 'stopped' : state);
+      await save(active.stopped ? 'stopped' : state);
     } catch (error) {
-      if (active.stopped) save('stopped');
-      else {
-        if (error instanceof Unavailable || !(error instanceof ChatError)) {
-          this.provider.update(value => value && { ...value, available: false });
-        }
-        save(reply ? 'interrupted' : 'failed', error instanceof ChatError
+      if (this.request() !== active) return;
+      if (owner && error instanceof SessionExpired) return this.expire();
+      if (!active.stopped && (error instanceof Unavailable || !(error instanceof ChatError))) {
+        this.provider.update(value => value && { ...value, available: false });
+      }
+      try {
+        if (active.stopped) await save('stopped');
+        else await save(reply ? 'interrupted' : 'failed', error instanceof ChatError
           ? error.message : 'Couldn’t connect to ModelPort. Check your connection and retry.');
+      } catch (failure) {
+        this.handleError(failure);
       }
     } finally {
-      this.request.set(null);
+      if (this.request() === active) this.request.set(null);
       if (!this.destroyRef.destroyed && !this.mobile() && !this.dialog().nativeElement.open) {
         this.composer().nativeElement.focus();
       }
@@ -252,10 +370,42 @@ export class App {
     }
   }
 
-  private notify(message: string): void {
+  notify(message: string): void {
     window.clearTimeout(this.notification);
     this.toast.set(message);
     this.notification = window.setTimeout(() => this.toast.set(''), 2800);
+  }
+
+  private handleError(error: unknown): void {
+    if (error instanceof SessionExpired) return this.expire();
+    this.notify(error instanceof ChatError ? error.message : 'Couldn’t update your account. Please try again.');
+  }
+
+  async saveCopy(): Promise<void> {
+    this.updating.set(true);
+    try {
+      await this.history.saveCopy();
+      await this.refresh();
+    } catch (error) {
+      this.handleError(error);
+    } finally {
+      this.updating.set(false);
+    }
+  }
+
+  async archive(chat: Chat): Promise<void> {
+    this.updating.set(true);
+    try {
+      await this.history.save({ ...chat, archived: !chat.archived, updated: Date.now() });
+      if (!this.history.syncError()) {
+        this.open(null);
+        this.notify(chat.archived ? 'Chat restored' : 'Chat archived');
+      }
+    } catch (error) {
+      this.handleError(error);
+    } finally {
+      this.updating.set(false);
+    }
   }
 
   show(type: Modal): void {
@@ -274,6 +424,7 @@ export class App {
 
   async confirm(): Promise<void> {
     const chat = this.history.current();
+    this.updating.set(true);
     try {
       switch (this.modal()) {
         case 'rename':
@@ -291,13 +442,21 @@ export class App {
           break;
       }
       this.dialog().nativeElement.close();
-    } catch {
-      this.modalError.set('Couldn’t update this browser’s history. Check storage permissions and try again.');
+    } catch (error) {
+      if (error instanceof SessionExpired) return this.expire();
+      if (error instanceof VersionConflict) {
+        this.dialog().nativeElement.close();
+        this.history.syncError.set('This chat changed elsewhere. Refresh your account chats before deleting.');
+        return;
+      }
+      this.modalError.set('Couldn’t update chat history. Please try again.');
+    } finally {
+      this.updating.set(false);
     }
   }
 
   shortcut(event: KeyboardEvent): void {
-    if (this.dialog().nativeElement.open || event.defaultPrevented || event.isComposing) return;
+    if (this.dialog().nativeElement.open || this.accountDialog().isOpen() || event.defaultPrevented || event.isComposing) return;
     const key = event.key.toLowerCase();
     if (event.ctrlKey || event.metaKey) {
       if (key === 'k') {

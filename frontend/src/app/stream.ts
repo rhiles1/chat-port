@@ -2,6 +2,14 @@ import type { Message, Provider } from './conversation';
 
 export class ChatError extends Error {}
 export class Unavailable extends ChatError {}
+export class SessionExpired extends ChatError {}
+
+export interface Account {
+  id: string;
+  email: string;
+  displayName: string;
+  theme: 'light' | 'dark' | 'system';
+}
 
 // Used for display only. Bootstrap determines which provider handles a request.
 export function isHosted(hostname = location.hostname): boolean {
@@ -76,9 +84,13 @@ export async function readReply(
   }
 }
 
-interface Bootstrap extends Provider {
+export interface Bootstrap extends Provider {
   sessionActive: boolean;
   csrfToken: string;
+  authEnabled?: boolean;
+  accessEmail?: string | null;
+  account?: Account | null;
+  localMail?: boolean;
   turnstileSiteKey?: string | null;
 }
 
@@ -92,7 +104,7 @@ async function checked(path: string, options: RequestInit): Promise<Response> {
     }
   }
   if (result.status === 401 || result.status === 403) {
-    throw new ChatError('Your guest session expired. Retry to start a new one.');
+    throw new SessionExpired('Your session expired. Check your sign-in and try again.');
   }
   if (result.status === 409) throw new ChatError('This request was already sent.');
   if (result.status === 413) throw new ChatError('This message is too long. Try a shorter one.');
@@ -115,12 +127,13 @@ export class ReplyRequest {
   readonly abort = new AbortController();
   readonly signal = AbortSignal.any([this.abort.signal, AbortSignal.timeout(130_000)]);
   private csrf?: string;
+  private accountId?: string;
   stopped = false;
 
   async run(messages: Message[], onText: (text: string) => void, info: Bootstrap,
             verify: (siteKey: string) => Promise<string>) {
     const { signal } = this;
-    if (!info.sessionActive) {
+    if (!info.account && !info.sessionActive) {
       const headers: Record<string, string> = { 'X-CSRF-Token': info.csrfToken };
       if (info.turnstileSiteKey) {
         headers['X-Turnstile-Token'] = await verify(info.turnstileSiteKey);
@@ -130,6 +143,7 @@ export class ReplyRequest {
         signal, method: 'POST', headers
       });
       const session: Bootstrap = await guest.json();
+      if (session.account) throw new SessionExpired('Your sign-in changed. Please check your account.');
       if (!session.available || session.model !== info.model) {
         throw new Unavailable('The chat provider changed or stopped. Check availability and retry.');
       }
@@ -137,11 +151,13 @@ export class ReplyRequest {
     }
     signal.throwIfAborted();
     this.csrf = info.csrfToken;
+    this.accountId = info.account?.id;
     const response = await checked('chat/stream', {
       signal,
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
+        ...(this.accountId ? { 'X-ModelPort-Account': this.accountId } : {}),
         'Idempotency-Key': this.id,
         'X-CSRF-Token': this.csrf,
       },
@@ -159,7 +175,10 @@ export class ReplyRequest {
     try {
       if (this.csrf) {
         await checked('chat/' + this.id + '/cancel', {
-          method: 'POST', headers: { 'X-CSRF-Token': this.csrf }, signal: AbortSignal.timeout(3000)
+          method: 'POST', headers: {
+            'X-CSRF-Token': this.csrf,
+            ...(this.accountId ? { 'X-ModelPort-Account': this.accountId } : {})
+          }, signal: AbortSignal.timeout(3000)
         });
       }
     } finally {
