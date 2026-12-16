@@ -4,6 +4,8 @@ ModelPort streams replies from **Gemma 3 12B · Local** through Spring Boot and 
 
 Open [Inside ModelPort](http://localhost:8080/info) or select **Tech stack** in chat. Select a layer to trace a message from Angular to Ollama. **Print** includes all four layers and a measured GPU run on one sheet. The status comes from the active provider. The benchmark describes a previous run on the hardware shown.
 
+The [private AWS demo](https://chat.robhiles.com/) runs the Java provider and streams **Hello, world!** Cloudflare Access checks your email before the app loads. Turnstile verifies each new guest session. See the [deployment and recovery guide](docs/hosting.md) for the release process and the local Kubernetes exercise.
+
 ## Run on Windows
 
 Use Docker Desktop with Linux containers and Compose v2. Run the commands in PowerShell from the repository root. The initial build downloads dependencies and container images.

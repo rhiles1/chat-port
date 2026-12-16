@@ -144,5 +144,35 @@
     "evidence": "docs/progress.md#p1",
     "lastVerifiedRevision": "a1c4c617ad113d46e7f0d08a107d1883ca209a4f",
     "next": "Refresh the measured results when the model or hardware changes"
+  },
+  {
+    "id": "H1",
+    "goal": "Test the hosted demo profile, delivery controls and Cloudflare perimeter",
+    "dependsOn": ["P1"],
+    "status": "verified",
+    "role": "master",
+    "evidence": "docs/progress.md#h1",
+    "lastVerifiedRevision": "741873da77b2a19655c64f1062a0f58f7122bcdd",
+    "next": "Check each main deployment and exercise the signed-in browser path"
+  },
+  {
+    "id": "H2",
+    "goal": "Deploy privately through GitHub OIDC and verify a real guest and backup restore",
+    "dependsOn": ["H1"],
+    "status": "verified",
+    "role": "master",
+    "evidence": "docs/progress.md#h2",
+    "lastVerifiedRevision": "741873da77b2a19655c64f1062a0f58f7122bcdd",
+    "next": "Check ECR scans and repeat the smoke test after runtime updates"
+  },
+  {
+    "id": "K1",
+    "goal": "Verify the demo on disposable local Kubernetes",
+    "dependsOn": ["H1"],
+    "status": "verified",
+    "role": "infrastructure",
+    "evidence": "docs/progress.md#k1",
+    "lastVerifiedRevision": "d5165d5149c122e0ea80d294ce10d6d7566ab418",
+    "next": "Exercise persistent storage and pod replacement before considering hosted Kubernetes"
   }
 ]

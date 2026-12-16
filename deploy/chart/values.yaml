@@ -1,0 +1,7 @@
+# Preload images with kind load image-archive. This chart never pulls or publishes.
+web: modelport-test-web:ci
+api: modelport-test-api:ci
+postgres: postgres:17.9-alpine
+redis: redis:8.6.2-alpine
+# Supply the original loopback config from the checkout via --set-file.
+nginxConfig: ""

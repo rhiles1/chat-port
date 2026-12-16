@@ -2,6 +2,7 @@ package dev.modelport;
 
 import jakarta.annotation.PreDestroy;
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -10,6 +11,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.MappingIterator;
@@ -71,29 +73,43 @@ final class OllamaChatProvider implements ChatProvider {
                 .POST(HttpRequest.BodyPublishers.ofByteArray(JSON.writeValueAsBytes(payload)))
                 .build();
 
-        // ChatStreams reserves a bounded slot before starting a worker. Interrupting
-        // the worker cancels the HTTP exchange, including a cold start before headers.
+        // Interrupt a cold start before headers. After headers, close the body
+        // directly so cancellation does not depend on the next blocking read.
         var canceled = new AtomicBoolean();
+        var active = new AtomicReference<InputStream>();
         Thread worker = Thread.startVirtualThread(() -> {
             try {
-                generate(request, receiver, canceled);
+                generate(request, receiver, canceled, active);
             } catch (InterruptedException interrupted) {
                 Thread.currentThread().interrupt();
                 if (!canceled.get()) receiver.accept(new Failure());
             } catch (IOException | RuntimeException failed) {
                 if (!canceled.get()) receiver.accept(new Failure());
+            } finally {
+                active.set(null);
             }
         });
         return () -> {
-            canceled.set(true);
+            if (canceled.getAndSet(true)) return;
+            var body = active.getAndSet(null);
+            if (body != null) {
+                try {
+                    body.close();
+                } catch (IOException ignored) {
+                    // The worker still releases resources in try-with-resources.
+                }
+            }
             if (Thread.currentThread() != worker) worker.interrupt();
         };
     }
 
-    private void generate(HttpRequest request, Consumer<Event> receiver, AtomicBoolean canceled)
+    private void generate(HttpRequest request, Consumer<Event> receiver, AtomicBoolean canceled,
+                          AtomicReference<InputStream> active)
             throws IOException, InterruptedException {
         var response = http.send(request, HttpResponse.BodyHandlers.ofInputStream());
         try (var body = response.body()) {
+            active.set(body);
+            if (canceled.get()) return;
             if (response.statusCode() != 200) throw new IOException();
             // Parse each JSON value as it arrives, independent of TCP and UTF-8 boundaries.
             try (MappingIterator<JsonNode> frames = JSON.readerFor(JsonNode.class).readValues(body)) {

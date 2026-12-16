@@ -13,6 +13,7 @@ import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 import tools.jackson.databind.JsonNode;
@@ -99,7 +100,7 @@ class OllamaChatProviderTest {
         assertThat(pending).isEmpty();
     }
 
-    @Test
+    @RepeatedTest(10)
     void cancellationClosesTheRuntimeConnectionWhileReading() throws Exception {
         var closed = new CountDownLatch(1);
         var canceled = new CountDownLatch(1);

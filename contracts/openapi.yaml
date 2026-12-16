@@ -1,12 +1,14 @@
 openapi: 3.1.0
 info:
-  title: ModelPort local chat
+  title: ModelPort chat
   version: 1.1.0
   description: |
     All POSTs require a matching HTTP Origin and X-CSRF-Token from bootstrap.
     Send host-only HttpOnly SameSite=Strict cookies on path / including MP_CSRF
     and, after guest creation, MP_SESSION. No Secure flag on local HTTP.
-    Only localhost and 127.0.0.1 matching Host (including port) are accepted.
+    Local mode accepts localhost and 127.0.0.1 with matching Host and port.
+    Hosted mode requires HTTPS Origin matching the configured hostname for POSTs,
+    sets Secure cookies and sits behind Cloudflare Access.
     No automatic retries. Obtain a fresh bootstrap and guest session for a new attempt.
     Requests over 65536 bytes fail with 413. Problems contain no input text.
     Use the active alias and limits reported by bootstrap. A model outage

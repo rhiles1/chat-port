@@ -11,6 +11,7 @@ CMD ["npm", "test"]
 FROM deps AS build
 RUN npm run build
 
-FROM nginx:1.30.0-alpine AS runtime
+FROM nginx:stable-alpine-slim@sha256:2192246648c6f5e77d39051cc572201eca0eb006a4bad0347eeab4768415b682 AS runtime
+RUN apk upgrade --no-cache
 COPY --from=build /app/dist/modelport/browser /usr/share/nginx/html
 EXPOSE 8080
