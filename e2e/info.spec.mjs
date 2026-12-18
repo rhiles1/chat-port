@@ -23,7 +23,7 @@ test('both résumé URLs serve the same inline PDF with HEAD and byte ranges', a
       expect(res.headers()).toMatchObject({
         'content-type': 'application/pdf',
         'content-length': String(data.length),
-        'content-disposition': 'inline; filename="ModelPort-Technical-Resume.pdf"',
+        'content-disposition': 'inline; filename="Chatport-Technical-Resume.pdf"',
         'accept-ranges': 'bytes',
         'cache-control': 'no-store',
         'referrer-policy': 'no-referrer',
@@ -57,6 +57,7 @@ test('chat and privacy open the PDF in a separate tab without losing a draft', a
   const posts = [];
   context.on('request', req => { if (req.method() === 'POST') posts.push(req.url()); });
   await page.goto('/');
+  await expect(page).toHaveTitle('Chatport · Chat');
   const draft = 'Keep this draft in the chat workspace';
   const composer = page.getByTestId('composer');
   await composer.fill(draft);
@@ -67,6 +68,7 @@ test('chat and privacy open the PDF in a separate tab without losing a draft', a
   const privacy = await context.newPage();
   await privacy.setViewportSize({ width: 320, height: 640 });
   await privacy.goto('/privacy');
+  await expect(privacy).toHaveTitle('Privacy notice · Chatport');
   await openResume(privacy, 'Technical résumé (PDF)');
   await expect(privacy).toHaveURL('/privacy');
   await privacy.close();

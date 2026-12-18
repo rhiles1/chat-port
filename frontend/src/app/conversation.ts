@@ -57,7 +57,7 @@ export function serialize(chat: Chat, format: Format): string {
   const block = (text: string) => text.split(/\r\n?|\n/).map(line => '    ' + line).join('\n');
   const title = chat.title.replace(/[^\p{L}\p{N} ]/gu, character => '&#' + character.codePointAt(0) + ';');
   const turns = chat.turns.map(({ user, reply, state }) => [
-    '## You', block(user), '## ModelPort' + (state === 'complete' ? '' : ' (' + state + ')'), block(reply)
+    '## You', block(user), '## Chatport' + (state === 'complete' ? '' : ' (' + state + ')'), block(reply)
   ].join('\n\n'));
   return ['# ' + title, ...turns].join('\n\n') + '\n';
 }
@@ -67,7 +67,7 @@ export function download(chat: Chat, format: Format): void {
   const url = URL.createObjectURL(new Blob([serialize(chat, format)], { type: type + ';charset=utf-8' }));
   const anchor = document.createElement('a');
   anchor.href = url;
-  anchor.download = 'modelport-' + chat.id + '.' + format;
+  anchor.download = 'chatport-' + chat.id + '.' + format;
   anchor.click();
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }

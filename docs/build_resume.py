@@ -12,7 +12,7 @@ from reportlab.pdfgen.canvas import Canvas
 
 EDITION = datetime(2026, 12, 18, tzinfo=timezone.utc)
 ROOT = Path(__file__).resolve().parents[1]
-OUTPUT = ROOT / "frontend" / "public" / "ModelPort-Technical-Resume.pdf"
+OUTPUT = ROOT / "frontend" / "public" / "Chatport-Technical-Resume.pdf"
 FONTS = Path(os.environ.get("WINDIR", "C:/Windows")) / "Fonts"
 APP = "https://chat.robhiles.com/"
 PORTFOLIO = "https://www.robhiles.com/"
@@ -144,45 +144,27 @@ def link(c, right, y, label, url, size=10):
 
 
 def mark(c, x, y, width):
-    # The two ribbons of frontend/public/mark.svg in PDF vector coordinates.
+    # Match frontend/public/mark.svg in PDF vector coordinates.
     c.saveState()
     c.translate(x, HEIGHT - y)
-    c.scale(width / 58, -width / 58)
-    c.translate(-3, -10)
-    c.saveState()
+    c.scale(width / 64, -width / 64)
     p = c.beginPath()
-    p.moveTo(3, 48)
-    p.lineTo(3, 17)
-    p.curveTo(3, 11, 9.9, 7.6, 14.8, 11.2)
-    for pt in [(32, 24), (41, 41), (32, 47), (17, 36), (17, 48)]:
-        p.lineTo(*pt)
-    p.curveTo(17, 57.33, 3, 57.33, 3, 48)
+    p.moveTo(57, 16)
+    p.curveTo(52, 9, 44, 5, 33, 5)
+    p.curveTo(16, 5, 3, 17, 3, 32)
+    p.curveTo(3, 40, 6, 46, 12, 51)
+    p.lineTo(10, 61)
+    p.lineTo(25, 56)
+    p.curveTo(28, 57, 31, 57, 33, 57)
+    p.curveTo(44, 57, 53, 53, 58, 45)
+    p.lineTo(47, 37)
+    p.curveTo(44, 42, 39, 45, 33, 45)
+    p.curveTo(24, 45, 17, 39, 17, 32)
+    p.curveTo(17, 24, 24, 18, 33, 18)
+    p.curveTo(39, 18, 44, 21, 47, 25)
     p.close()
     c.clipPath(p, stroke=0)
-    c.linearGradient(5, 51, 33, 12, [HexColor(t) for t in ("#0777af", "#10aac9", "#4ce4c8")])
-    c.restoreState()
-    p = c.beginPath()
-    p.moveTo(32, 24)
-    p.lineTo(21.5, 39.25)
-    p.lineTo(32, 47)
-    p.lineTo(42, 41)
-    p.close()
-    c.setFillColor(HexColor("#114d80"))
-    c.drawPath(p, fill=1, stroke=0)
-    p = c.beginPath()
-    p.moveTo(32, 24)
-    p.lineTo(49.2, 11.2)
-    p.curveTo(54.1, 7.6, 61, 11, 61, 17)
-    p.lineTo(61, 48)
-    p.curveTo(61, 57.33, 47, 57.33, 47, 48)
-    p.lineTo(47, 36)
-    p.lineTo(32, 47)
-    p.curveTo(29, 49.2, 24.9, 49.1, 22, 46.65)
-    p.lineTo(17, 42.55)
-    p.curveTo(19.8, 43.95, 21.6, 42.75, 23.2, 39.85)
-    p.close()
-    c.clipPath(p, stroke=0)
-    c.linearGradient(25, 47, 53, 16, [HexColor(t) for t in ("#105aa3", "#0ca3bb", "#30dbc6")])
+    c.linearGradient(12, 54, 45, 6, [HexColor(t) for t in ("#105aa3", "#0ca3bb", "#36e2cb")])
     c.restoreState()
 
 
@@ -190,7 +172,7 @@ def header(c, number, title):
     c.bookmarkPage(f"part{number}")
     c.addOutlineEntry(title, f"part{number}")
     mark(c, LEFT, 35, 35)
-    write(c, LEFT + 44, 60, "ModelPort", "Title", 31, NAVY)
+    write(c, LEFT + 44, 60, "Chatport", "Title", 31, NAVY)
     write(c, LEFT + 45, 78, title, "Medium", 11.2, TEAL)
     link(c, RIGHT, 52, "Rob Hiles", PORTFOLIO, 11)
     link(c, RIGHT, 71, "chat.robhiles.com", APP)
@@ -199,7 +181,7 @@ def header(c, number, title):
 
 def footer(c, number):
     line(c, LEFT, 741, RIGHT)
-    write(c, LEFT, 760, f"ModelPort    /    Technical résumé    /    {EDITION:%B %Y}", "Medium", 9, MUTED)
+    write(c, LEFT, 760, f"Chatport    /    Technical résumé    /    {EDITION:%B %Y}", "Medium", 9, MUTED)
     link(c, RIGHT - 76, 760, "Privacy notice", APP + "privacy", 9)
     write(c, RIGHT, 760, f"{number}  /  2", "Bold", 9.5, NAVY, "right")
     c.showPage()
@@ -242,10 +224,10 @@ def build():
     typeface()
     os.environ["SOURCE_DATE_EPOCH"] = str(int(EDITION.timestamp()))
     c = Canvas(str(OUTPUT), pagesize=letter, pageCompression=1, invariant=1, lang="en-US")
-    c.setTitle("ModelPort | Technical résumé")
+    c.setTitle("Chatport | Technical résumé")
     c.setAuthor("Rob Hiles")
     c.setSubject("Full-stack chat application, streaming API and AWS infrastructure")
-    c.setCreator("ModelPort")
+    c.setCreator("Chatport")
     c.setKeywords("Angular, Java, Spring Boot, SSE, PostgreSQL, Redis, Docker, AWS, Terraform, Ansible")
     c.setViewerPreference("DisplayDocTitle", "true")
 

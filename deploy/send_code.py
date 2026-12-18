@@ -33,12 +33,12 @@ def deliver(raw):
     client = boto3.client("sesv2", region_name="us-east-2",
                           config=Config(connect_timeout=3, read_timeout=6, retries={"total_max_attempts": 1}))
     client.send_email(
-        FromEmailAddress="ModelPort <signin@auth.robhiles.com>",
+        FromEmailAddress="Chatport <signin@auth.robhiles.com>",
         Destination={"ToAddresses": [address]},
         Content={"Simple": {
-            "Subject": {"Data": "Your ModelPort sign-in code"},
+            "Subject": {"Data": "Your Chatport sign-in code"},
             "Body": {"Text": {"Data": (
-                f"Your ModelPort sign-in code is {code}.\n\n"
+                f"Your Chatport sign-in code is {code}.\n\n"
                 "Use it in the browser where you requested it. It expires in 10 minutes. "
                 "Never share this code. If you did not request it, you can ignore this email."
             )}}

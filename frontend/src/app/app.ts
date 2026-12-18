@@ -398,7 +398,7 @@ export class App {
       try {
         if (active.stopped) await save('stopped');
         else await save(reply ? 'interrupted' : 'failed', error instanceof ChatError
-          ? error.message : 'Couldn’t connect to ModelPort. Check your connection and retry.');
+          ? error.message : 'Couldn’t connect to Chatport. Check your connection and retry.');
       } catch (failure) {
         this.handleError(failure);
       }

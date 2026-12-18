@@ -1,11 +1,11 @@
-# ModelPort
+# Chatport
 
-[ModelPort](https://chat.robhiles.com/) is a streaming chat app built with Angular, Spring Boot and NGINX. Try it as a guest, or sign in to sync conversations. The same model controls work either way.
+[Chatport](https://chat.robhiles.com/) is a streaming chat app built with Angular, Spring Boot and NGINX. Try it as a guest, or sign in to sync conversations. The same model controls work either way.
 
-- **Demo** streams a different selection of Latin sentences on each send. You can stop, retry and save chats without a key. Demo requests stay on the ModelPort stack.
+- **Demo** streams a different selection of Latin sentences on each send. You can stop, retry and save chats without a key. Demo requests stay on the Chatport stack.
 - **Live** uses your own OpenAI, Anthropic or Google Gemini API key. Select **Choose model** to search by name, filter by provider and set a supported reasoning level. Choose **Add key** to connect that provider. The provider determines model access and bills your usage. Selecting a model without its key leaves the composer in Demo. A failed live request shows an error and requires a deliberate retry.
 
-The browser keeps keys in memory for this tab. Reloading, leaving chat or changing sign-in clears them. Each live request passes the matching key and recent chat context through ModelPort to the selected provider over HTTPS. Use the key dialog only. Text pasted into a message becomes part of the transcript. Review [privacy](https://chat.robhiles.com/privacy) before sharing an earlier conversation.
+The browser keeps keys in memory for this tab. Reloading, leaving chat or changing sign-in clears them. Each live request passes the matching key and recent chat context through Chatport to the selected provider over HTTPS. Use the key dialog only. Text pasted into a message becomes part of the transcript. Review [privacy](https://chat.robhiles.com/privacy) before sharing an earlier conversation.
 
 See the [technical résumé](https://chat.robhiles.com/info) for the application stack and AWS deployment, or the [operations guide](docs/hosting.md) for delivery and recovery. The [model catalog](backend/src/main/resources/models.json) is shared by Spring and Angular. Review reasoning options against [OpenAI](https://developers.openai.com/api/docs/models), [Anthropic](https://platform.claude.com/docs/en/build-with-claude/effort) and [Google](https://aistudio.google.com/docs/thinking) when updating it.
 
@@ -37,6 +37,8 @@ Use Docker Desktop with Linux containers and Compose v2. Run the commands in Pow
 
 The four-service stack needs no credentials or GPU. Existing checkouts that opted into the old GPU profile should stop that stack, set `COMPOSE_FILE=compose.yaml` and remove `COMPOSE_PROFILES=local` in their ignored `.env`. Keep the named volumes to preserve data.
 
+The [Chatport repository](https://github.com/rhiles1/chat-port) keeps the original Compose project name `modelport` so a renamed checkout reuses its existing volumes. The `MODELPORT_*` environment variables, browser storage keys and API headers also stay compatible. To run a second checkout independently, use a different Compose project name and loopback port.
+
 ### Start or restart
 
 ```powershell
@@ -61,13 +63,13 @@ Keep the database volumes when upgrading. Avoid `down -v` on the normal project.
 - Only Nginx publishes a port, on 127.0.0.1. It serves the Angular build and forwards same-origin API calls to Spring Boot. Local HTTP uses host-only HttpOnly SameSite=Strict cookies with Secure off. POST requests require matching Origin and CSRF protection.
 - Guest conversation text and partial replies live in this browser's IndexedDB. Clearing site data erases guest history. Exports are plain local files. Signed-in history lives in PostgreSQL.
 - Each send passes the latest complete turns and new text to Spring. Limits are 4,000 UTF-16 units per message, 31 messages, 16,000 units total and 64 KiB of JSON. The UI flags omitted turns. Interrupted replies remain visible and never resume automatically.
-- A live request runs for at most 120 seconds and requests up to 4,096 output tokens. Stop signals the provider connection to close. The provider can still bill work already performed. ModelPort never supplies a fallback key.
+- A live request runs for at most 120 seconds and requests up to 4,096 output tokens. Stop signals the provider connection to close. The provider can still bill work already performed. Chatport never supplies a fallback key.
 - Redis holds guest sessions for 30 minutes and account sessions for 24 hours. A Redis restart ends sessions. PostgreSQL stores request IDs, owner references, provider, status and timestamps separately from synced history. Deleting a chat leaves request metadata intact.
 - The `db-data` and `db-auth` volumes belong together. The first start generates a random database password shared with the API through a read-only mount. Keep both volumes when stopping. Redis is ephemeral.
 
 ## Update the technical résumé
 
-The [PDF](frontend/public/ModelPort-Technical-Resume.pdf) is a dated snapshot shared by the AWS demo and the local stack. Edit [the source](docs/build_resume.py) and its edition date when the stack changes. On Windows with Segoe UI and Georgia installed, run these commands from the project root in a Python environment.
+The [PDF](frontend/public/Chatport-Technical-Resume.pdf) is a dated snapshot shared by the AWS demo and the local stack. Edit [the source](docs/build_resume.py) and its edition date when the stack changes. On Windows with Segoe UI and Georgia installed, run these commands from the project root in a Python environment.
 
 ```powershell
 python -m pip install reportlab==4.4.10

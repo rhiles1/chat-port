@@ -5,7 +5,7 @@
   <aside [cdkTrapFocus]="mobile()" [cdkTrapFocusAutoCapture]="mobile()" aria-label="Conversations">
     <div class="brand">
       <img src="/mark.svg" width="31" height="31" alt="">
-      ModelPort
+      Chatport
       <button #toggle class="icon" title="Close sidebar" aria-label="Close sidebar"
         data-testid="sidebar-toggle" (click)="toggleSidebar()">
         <svg lucidePanelLeft></svg>
@@ -110,7 +110,7 @@
         </div>
       </ng-template>
     } @else if (!sidebar()) {
-      <strong>ModelPort</strong>
+      <strong>Chatport</strong>
     }
     <div class="tools">
       <button class="icon keys" aria-label="Keyboard shortcuts" title="Keyboard shortcuts" (click)="show('keys')">
@@ -134,7 +134,7 @@
           <article>
             <p class="bubble" dir="auto" data-testid="user-message">{{ turn.user }}</p>
             <div class="sender">
-              <img src="/mark.svg" alt="" width="23" height="23">ModelPort
+              <img src="/mark.svg" alt="" width="23" height="23">Chatport
             </div>
             @if (turn.reply) {
               <p class="reply" data-testid="assistant-message" [class.typing]="turn.state === 'pending'"

@@ -89,6 +89,7 @@ describe('context and export', () => {
       title: '<img>', turns: [{ user: '<i>x</i>\n# title', reply: 'Answer', state: 'complete' }]
     });
     const md = serialize(chat, 'md');
+    expect(md).toContain('## Chatport');
     expect(md).toContain('    <i>x</i>\n    # title');
     expect(md).not.toContain('<img>');
     expect(md).not.toContain('internal');

@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: ModelPort chat
+  title: Chatport chat
   version: 1.5.0
   description: |
     All POSTs require a matching HTTP Origin and X-CSRF-Token from bootstrap.
@@ -61,7 +61,7 @@ paths:
           description: |
             Required for a catalog model. Forbidden for the default provider.
             Only send on this route. Kept in tab memory and relayed to the selected
-            provider through ModelPort. Never put in a URL, message or stored history.
+            provider through Chatport. Never put in a URL, message or stored history.
           schema: { type: string, pattern: '^[A-Za-z0-9_.=-]{8,512}$' }
       requestBody:
         required: true

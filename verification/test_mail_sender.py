@@ -33,10 +33,10 @@ class MailSenderTest(unittest.TestCase):
             self.invoke({"email": address, "code": "010203"}, b"1")
             self.send.assert_called_once()
             kwargs = self.send.call_args.kwargs
-            self.assertEqual(kwargs["FromEmailAddress"], "ModelPort <signin@auth.robhiles.com>")
+            self.assertEqual(kwargs["FromEmailAddress"], "Chatport <signin@auth.robhiles.com>")
             self.assertEqual(kwargs["Destination"], {"ToAddresses": [address]})
             content = kwargs["Content"]["Simple"]
-            self.assertEqual(content["Subject"]["Data"], "Your ModelPort sign-in code")
+            self.assertEqual(content["Subject"]["Data"], "Your Chatport sign-in code")
             self.assertIn("010203", content["Body"]["Text"]["Data"])
             self.send.reset_mock()
 

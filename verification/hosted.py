@@ -45,7 +45,7 @@ def verify(host, port):
     check(headers.get_content_type() == "application/pdf" and headers.get_content_disposition() == "inline",
           "Expected an inline technical resume")
     check(resume.startswith(b"%PDF-") and resume.rstrip().endswith(b"%%EOF"), "Incomplete PDF")
-    check(headers.get_filename() == "ModelPort-Technical-Resume.pdf", "Unexpected resume filename")
+    check(headers.get_filename() == "Chatport-Technical-Resume.pdf", "Unexpected resume filename")
     boot = json.loads(call("/api/bootstrap", 200)[1])
     check(boot["googleEnabled"] and boot["authEnabled"] and not boot["localMail"], "Check login methods")
     check(not boot.get("account") and "accessEmail" not in boot and boot["turnstileSiteKey"], "Check guest mode")

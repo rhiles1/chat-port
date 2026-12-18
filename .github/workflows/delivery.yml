@@ -1,4 +1,4 @@
-name: ModelPort
+name: Chatport
 on:
   pull_request:
   push:

@@ -1,6 +1,6 @@
 <div class="banner" role="banner">
   <nav aria-label="Main navigation">
-    <a routerLink="/" class="wordmark"><img src="/mark.svg" alt="" width="32" height="32">ModelPort</a>
+    <a routerLink="/" class="wordmark"><img src="/mark.svg" alt="" width="32" height="32">Chatport</a>
     <a routerLink="/" class="open">Open chat <svg lucideArrowRight></svg></a>
   </nav>
 </div>
@@ -10,35 +10,35 @@
   <p class="intro">You can chat as a guest or sign in with Google or email.</p>
 
   <h2>Messages and history</h2>
-  <p>When you send a message, the browser sends it and recent conversation context to the ModelPort server.
+  <p>When you send a message, the browser sends it and recent conversation context to the Chatport server.
     Demo mode streams sample text without contacting a model provider. Selecting a model without adding
     a matching API key keeps you in demo mode. Keep passwords, keys and sensitive information out of messages.</p>
   <ul>
     <li><strong>Guest chats</strong> are saved in this browser. Other people using the same browser profile may see them.
       They stay separate from your account when you sign in.</li>
     <li><strong>Account chats</strong> are saved on the server so you can reopen them from another device.
-      ModelPort also stores your email, appearance preference and any previously saved display name.</li>
+      Chatport also stores your email, appearance preference and any previously saved display name.</li>
   </ul>
 
   <h2>Using your own API key</h2>
-  <p>Adding an API key is optional. ModelPort keeps it only in this tab’s memory. Keys are cleared on
+  <p>Adding an API key is optional. Chatport keeps it only in this tab’s memory. Keys are cleared on
     reload, when you leave the page or when your sign-in changes. You can remove a key under
-    <strong>Manage keys</strong>. ModelPort doesn’t store keys in chat history, accounts, exports or logs.</p>
+    <strong>Manage keys</strong>. Chatport doesn’t store keys in chat history, accounts, exports or logs.</p>
   <p>In live mode, each send or retry passes your key, message and recent conversation context through
-    Cloudflare and the ModelPort server to the selected provider. That provider can process and retain
+    Cloudflare and the Chatport server to the selected provider. That provider can process and retain
     your data under its own terms and may charge your account. Removing a key or deleting a chat here
     does not delete data already sent to a provider.</p>
 
   <h2>How sign-in works</h2>
-  <p>When you choose Sign in with Google, ModelPort uses OpenID Connect to request only
+  <p>When you choose Sign in with Google, Chatport uses OpenID Connect to request only
     <code>openid</code> and <code>email</code>. Google shares an account identifier and verified email address.
-    ModelPort uses these to create or find your account and sign you in. Your Google password stays with Google.</p>
-  <p>If you sign in by email, ModelPort uses your address to send a one-time code and identify your account after you verify it.
+    Chatport uses these to create or find your account and sign you in. Your Google password stays with Google.</p>
+  <p>If you sign in by email, Chatport uses your address to send a one-time code and identify your account after you verify it.
     Both methods open the same account for an exact Gmail address. For other addresses, each method keeps a separate history.</p>
 
   <h2>Sessions and service providers</h2>
   <p>Cookies maintain your session and help protect requests. Guest sessions last 30 minutes and account sessions last 24 hours.
-    Signing out ends your ModelPort session. Your Google session is separate.</p>
+    Signing out ends your Chatport session. Your Google session is separate.</p>
   <p>The hosted service runs on AWS. Cloudflare delivers traffic and checks for abuse with Turnstile when you start a guest
     session or request an email code. These providers may process network and browser information to operate and protect the service.</p>
 
@@ -50,7 +50,7 @@
     These records omit message text.</p>
 
   <h2>Contact</h2>
-  <p>For account deletion or questions about your data, contact the ModelPort developer through
+  <p>For account deletion or questions about your data, contact the Chatport developer through
     <a href="https://www.robhiles.com/" rel="noopener noreferrer">Rob Hiles’ website</a>.</p>
   <a class="about" href="/info" type="application/pdf" target="_blank" rel="noopener">
     Technical résumé (PDF) <svg lucideArrowRight></svg>

@@ -394,7 +394,7 @@ describe('account history', () => {
     expect(http).not.toHaveBeenCalled();
   });
 
-  it('ends only the ModelPort session', async () => {
+  it('ends only the Chatport session', async () => {
     TestBed.configureTestingModule({ imports: [AccountDialog], providers: [Workspace] });
     const assign = vi.fn();
     vi.stubGlobal('location', { hostname: 'chat.example', assign });

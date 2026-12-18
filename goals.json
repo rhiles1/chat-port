@@ -227,7 +227,7 @@
   },
   {
     "id": "P2",
-    "goal": "Serve the ModelPort technical résumé as a two-page inline PDF at /info",
+    "goal": "Serve the Chatport technical résumé as a two-page inline PDF at /info",
     "dependsOn": ["P1", "A5"],
     "status": "verified",
     "role": "master",

@@ -5,7 +5,7 @@
     "analytics": false
   },
   "projects": {
-    "modelport": {
+    "chatport": {
       "projectType": "application",
       "root": "",
       "sourceRoot": "src",
@@ -51,7 +51,7 @@
         "serve": {
           "builder": "@angular/build:dev-server",
           "options": {
-            "buildTarget": "modelport:build:development"
+            "buildTarget": "chatport:build:development"
           }
         },
         "test": {

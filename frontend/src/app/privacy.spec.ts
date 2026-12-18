@@ -11,7 +11,7 @@ it('keeps chat navigation in the app and opens the technical résumé as a nativ
   const ui = fixture.nativeElement as HTMLElement;
   expect(ui.querySelector('h1')?.textContent).toBe('Privacy notice');
   expect(ui.textContent).toContain('Using your own API key');
-  expect(ui.textContent).toContain('Cloudflare and the ModelPort server');
+  expect(ui.textContent).toContain('Cloudflare and the Chatport server');
   expect(ui.textContent).toContain('only in this tab’s memory');
   expect(ui.querySelector('nav a.open')?.getAttribute('href')).toBe('/');
   const pdf = fixture.debugElement.query(By.css('a[href="/info"]'));

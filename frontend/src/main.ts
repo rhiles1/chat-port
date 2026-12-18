@@ -7,8 +7,8 @@ class Shell {}
 
 bootstrapApplication(Shell, {
   providers: [provideRouter([
-    { path: 'privacy', title: 'Privacy notice · ModelPort', loadComponent: () => import('./app/privacy').then(m => m.Privacy) },
-    { path: '', title: 'ModelPort · Chat', loadComponent: () => import('./app/app').then(m => m.App) },
+    { path: 'privacy', title: 'Privacy notice · Chatport', loadComponent: () => import('./app/privacy').then(m => m.Privacy) },
+    { path: '', title: 'Chatport · Chat', loadComponent: () => import('./app/app').then(m => m.App) },
     { path: '**', redirectTo: '' }
   ], withInMemoryScrolling({ scrollPositionRestoration: 'enabled' }))]
 });

@@ -67,9 +67,9 @@ final class LoginDelivery {
     }
 
     private static void sendLocal(String email, String code) throws IOException, InterruptedException {
-        var body = Map.of("From", Map.of("Name", "ModelPort", "Email", "demo@modelport.test"),
-                "To", List.of(Map.of("Email", email)), "Subject", "Your ModelPort sign-in code",
-                "Text", "Your ModelPort code is " + code + ". It expires in 10 minutes.");
+        var body = Map.of("From", Map.of("Name", "Chatport", "Email", "demo@modelport.test"),
+                "To", List.of(Map.of("Email", email)), "Subject", "Your Chatport sign-in code",
+                "Text", "Your Chatport code is " + code + ". It expires in 10 minutes.");
         var request = HttpRequest.newBuilder(URI.create("http://mailpit:8025/api/v1/send"))
                 .header("Content-Type", "application/json").timeout(Duration.ofSeconds(5))
                 .POST(HttpRequest.BodyPublishers.ofByteArray(JSON.writeValueAsBytes(body))).build();

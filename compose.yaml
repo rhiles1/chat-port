@@ -1,3 +1,6 @@
+# Keep existing volumes when the checkout directory changes. Tests override this with -p.
+name: modelport
+
 x-health: &health
   interval: 5s
   timeout: 4s

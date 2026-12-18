@@ -69,7 +69,7 @@ if headers.get_content_type() != "text/html" or b"mp-shell" not in page:
 # The same activation path also handles rollback to releases with an Angular overview.
 headers, page = get("/info")
 nginx = Path(sys.argv[2]).parent / "ops" / "hosted-nginx.conf"
-if "ModelPort-Technical-Resume.pdf" in nginx.read_text():
+if "-Technical-Resume.pdf" in nginx.read_text():
     if (headers.get_content_type() != "application/pdf" or headers.get_content_disposition() != "inline"
             or not page.startswith(b"%PDF-") or not page.rstrip().endswith(b"%%EOF")):
         sys.exit("technical resume check failed")
@@ -203,4 +203,4 @@ activate "$release" >"$work/activate.log" 2>&1
 ln -s "$release" "$work/current"
 mv -Tf "$work/current" "$base/current"
 switching=false
-printf 'Healthy ModelPort release %s\n' "$sha"
+printf 'Healthy Chatport release %s\n' "$sha"

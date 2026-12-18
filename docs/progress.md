@@ -1,4 +1,4 @@
-# ModelPort handoff
+# Chatport handoff
 
 Verified on Windows with Docker Desktop, 2026-12-16. See the [README](../README.md) for commands and the [goal ledger](../goals.json) for revisions. Timing measurements below are from real HTTP traffic and rendered text.
 
@@ -6,7 +6,7 @@ Verified on Windows with Docker Desktop, 2026-12-16. See the [README](../README.
 
 The checkout is isolated at `C:\Users\user\repos\modelport`. Git and GitHub checks found no prior project, remote or matching repository. `gh api user --jq .login` returned rhiles1. Retained the configured Git author. Started Docker Desktop with `docker desktop start --detach`. Linux x86_64 engine 28.0.4, Compose v2.34.0 and 311 GiB free. Ports 8080 and 18080 were clear.
 
-Both fixtures passed `docker build -t modelport-contracts contracts` at 21134d4. Swagger Parser validated OpenAPI 3.1 and four routes. Created rhiles1/modelport with `gh repo create rhiles1/modelport --private --source=. --remote=origin`, verified private ownership and HTTPS origin, then pushed main. The Java, Angular and infrastructure workers used disjoint paths on feature/local-demo. Master reviewed and committed changes in [private PR #1](https://github.com/rhiles1/modelport/pull/1).
+Both fixtures passed `docker build -t modelport-contracts contracts` at 21134d4. Swagger Parser validated OpenAPI 3.1 and four routes. Created rhiles1/modelport with `gh repo create rhiles1/modelport --private --source=. --remote=origin`, verified private ownership and HTTPS origin, then pushed main. The Java, Angular and infrastructure workers used disjoint paths on feature/local-demo. Master reviewed and committed changes in [private PR #1](https://github.com/rhiles1/chat-port/pull/1).
 
 ## G1
 
@@ -37,7 +37,7 @@ The initial recovery check could match an earlier reply. It now waits for the ex
 
 Cross-review findings are addressed above. Windows Chrome 158 at [localhost:8080](http://localhost:8080) showed the first chunk at 437 and 415 ms, finishing at 1253 and 1232 ms from each request. Reload and reopening preserved both replies. PostgreSQL recorded both request IDs as completed by demo (1cec12d2-bd22-44ea-839d-952451e0573f and eb1ecfcf-9110-465b-a9ac-bbcbd5d6f311). No external browser requests or page errors were observed. Repeated the README stop and start commands and confirmed both records persisted.
 
-The ledger refers to the tested source and verification runner at fbc1613. The handoff commit changes documentation and ledger only. Verify the final integration SHA and private status with `git rev-parse HEAD`, `git status -sb` and `gh repo view rhiles1/modelport --json visibility,defaultBranchRef`.
+The ledger refers to the tested source and verification runner at fbc1613. The handoff commit changes documentation and ledger only. Verify the final integration SHA and private status with `git rev-parse HEAD`, `git status -sb` and `gh repo view rhiles1/chat-port --json visibility,defaultBranchRef`.
 
 ## L0
 
@@ -71,11 +71,11 @@ At a1c4c61, .\verify.ps1 passed 14 Java tests, 21 Angular tests and five Chromiu
 
 ## H1
 
-[PR 4](https://github.com/rhiles1/modelport/pull/4) merged at 741873d after [Linux verification](https://github.com/rhiles1/modelport/actions/runs/49837304904). PowerShell verification passed 20 Java tests, 33 Angular tests and five Chromium scenarios locally. Earlier failures exposed test storage shared across cases, a cancellation race and shell expansion in Redis inspection. The final run exercises all three fixes.
+[PR 4](https://github.com/rhiles1/chat-port/pull/4) merged at 741873d after [Linux verification](https://github.com/rhiles1/chat-port/actions/runs/49837304904). PowerShell verification passed 20 Java tests, 33 Angular tests and five Chromium scenarios locally. Earlier failures exposed test storage shared across cases, a cancellation race and shell expansion in Redis inspection. The final run exercises all three fixes.
 
 The hosted overlay served /info and demo bootstrap locally, set Secure cookies and rejected both an unexpected host and missing or invalid Turnstile verification. A network-isolated test ran the release script with stub AWS and Docker commands and a local HTTP fixture. Failure on the second activation reactivated the first revision and preserved the current symlink. This was a simulation. Terraform reported no drift. Anonymous HTTPS requests to chat, /info and bootstrap redirected to Cloudflare Access. The Vercel résumé returned 200 after the apex redirect.
 
-The [main release run](https://github.com/rhiles1/modelport/actions/runs/49838488041) records deployment status independently. See [operations](hosting.md) for rollback, backup checks and limitations.
+The [main release run](https://github.com/rhiles1/chat-port/actions/runs/49838488041) records deployment status independently. See [operations](hosting.md) for rollback, backup checks and limitations.
 
 ## H2
 
@@ -95,7 +95,7 @@ The AWS sender and recipient identities were verified in us-east-2. IAM Access A
 
 ## A2
 
-[Run 49850582910](https://github.com/rhiles1/modelport/actions/runs/49850582910) deployed b8627de. The two ECR digest scans returned no findings. In Chrome the verified Cloudflare identity opened a new account without copying local history. A new chat survived a reload. Signing out returned to the original guest history. The account API returned 401 at the origin without an app session. An isolated restore from the encrypted backup matched the live account, chat, turn, request and migration counts.
+[Run 49850582910](https://github.com/rhiles1/chat-port/actions/runs/49850582910) deployed b8627de. The two ECR digest scans returned no findings. In Chrome the verified Cloudflare identity opened a new account without copying local history. A new chat survived a reload. Signing out returned to the original guest history. The account API returned 401 at the origin without an app session. An isolated restore from the encrypted backup matched the live account, chat, turn, request and migration counts.
 
 The first SES code attempts were denied on the verified recipient resource. Include both the sender domain and the exact verified recipient identity in the role policy and constrain both with the FromAddress and Recipients conditions. Access Analyzer returned no findings, and IAM simulation denied an unrelated recipient and a different sender. The hosted sender then succeeded and SES recorded a send. The full email-code entry and replay tests ran against Mailpit and in the isolated Java suite.
 
@@ -113,7 +113,7 @@ In us-east-2, SES granted production access. The runtime role permits only the v
 
 Tests cover first-time sign-in, cooldowns, independent browsers, bounded delivery, sender errors, simultaneous Google and email sign-in, deletion and account isolation. The V6 rehearsal preserved all three synthetic account IDs and moved only the non-Gmail Google contact. See [the hosting guide](hosting.md) for the V6 rollback limits.
 
-[Run 49875700999](https://github.com/rhiles1/modelport/actions/runs/49875700999) deployed f478d83. The hosted email form reached code entry for the AWS simulator. SES reported one send and one delivery in the verification window. Guest chat streamed its expected response. The existing account and both saved conversations survived the migration.
+[Run 49875700999](https://github.com/rhiles1/chat-port/actions/runs/49875700999) deployed f478d83. The hosted email form reached code entry for the AWS simulator. SES reported one send and one delivery in the verification window. Guest chat streamed its expected response. The existing account and both saved conversations survived the migration.
 
 ## A5
 
@@ -123,7 +123,7 @@ All 63 Angular tests and the production build passed. An isolated Chromium check
 
 ## P2
 
-At 5778b4c, NGINX serves the [technical résumé](../frontend/public/ModelPort-Technical-Resume.pdf) directly at `/info` and `/info/`. Page one covers the Angular and Spring Boot application, HTTP streaming, storage and sign-in. Page two covers the deployed EC2 instance, Cloudflare Tunnel, NGINX, containers, CI/CD, monitoring and PostgreSQL recovery. The [source](build_resume.py) and the [rebuild instructions](../README.md#update-the-technical-résumé) are in the repository.
+At 5778b4c, NGINX serves the [technical résumé](../frontend/public/Chatport-Technical-Resume.pdf) directly at `/info` and `/info/`. Page one covers the Angular and Spring Boot application, HTTP streaming, storage and sign-in. Page two covers the deployed EC2 instance, Cloudflare Tunnel, NGINX, containers, CI/CD, monitoring and PostgreSQL recovery. The [source](build_resume.py) and the [rebuild instructions](../README.md#update-the-technical-résumé) are in the repository.
 
 Two builds produced identical bytes. Poppler rendered both pages for review. Text extraction confirmed the stack, page bounds, links and bookmarks. The local web server returned the full file, HEAD metadata and 206 byte ranges. Chromium opened the PDF from chat and the mobile privacy notice, preserving an unsent draft without posting a request.
 
@@ -138,3 +138,9 @@ NGINX forwards the key only on the exact stream POST. Spring checks a fixed cata
 `./verify.ps1 -Port 18086` passed 60 Java tests, 78 Angular tests, 33 guest and public Chromium tests and two Mailpit account tests. The suite includes cancellation, cross-tab sign-out, older-chat consent, quota errors, exports, PostgreSQL and Redis recovery. The hosted Compose fixture and `./deploy/kind-check.ps1` also passed.
 
 A separate internal Docker network routed the three provider hostnames to an HTTPS test server with a disposable trust store. All 113 model and reasoning combinations (including the model without an effort setting) reached the expected server. All three rejected-key cases returned safe error codes. Chromium streamed through the packaged web and API containers at widths of 320, 390 and 1440 pixels. Synthetic keys and hidden reasoning were absent from the inspected logs, database and browser storage. These tests used simulated upstreams. No live credentials or billable inference were used.
+
+## Chatport
+
+[Chatport](https://github.com/rhiles1/chat-port) uses a new wordmark and speech bubble icon. The product name appears in the chat and privacy pages, Markdown exports, sign-in templates and the [technical résumé](../frontend/public/Chatport-Technical-Resume.pdf). Both PDF pages were rendered and checked. The old PDF URL redirects to `/info`. The host installs the email template separately from the web and API release.
+
+The Compose default remains `modelport` after a folder rename. `docker compose config` resolves the existing `modelport_db-data` volume, and a separate `-p` name selects a separate volume. Browser storage, cookies, HTTP headers and live resource names remain unchanged.

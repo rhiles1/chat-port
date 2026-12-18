@@ -12,12 +12,12 @@ public class ModelPort {
     @Bean
     ChatProvider chatProvider(@Value("${modelport.model:demo}") String model, ChatOrigin origin) {
         if (origin.hosted() && !"demo".equals(model)) {
-            throw new IllegalArgumentException("Hosted ModelPort requires the demo provider.");
+            throw new IllegalArgumentException("Hosted Chatport requires the demo provider.");
         }
         return switch (model) {
             case "demo" -> new DemoChatProvider();
             case OllamaChatProvider.MODEL -> new OllamaChatProvider();
-            default -> throw new IllegalArgumentException("Unsupported ModelPort model");
+            default -> throw new IllegalArgumentException("Unsupported Chatport model");
         };
     }
 

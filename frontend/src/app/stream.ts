@@ -126,7 +126,7 @@ async function checked(path: string, options: RequestInit): Promise<Response> {
     throw new ChatError('The request was rejected. Check your message and model settings.');
   }
   if (result.status === 429) throw new ChatError('Too many requests. Wait a moment and retry.');
-  throw new Unavailable('ModelPort is unavailable. Please try again later.');
+  throw new Unavailable('Chatport is unavailable. Please try again later.');
 }
 
 export async function bootstrap(signal = AbortSignal.timeout(10_000)): Promise<Bootstrap> {
