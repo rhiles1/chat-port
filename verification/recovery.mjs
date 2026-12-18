@@ -36,7 +36,7 @@ try {
     await get('send').click();
   };
   const checkReply = async count => {
-    await expect(get('assistant-message').nth(count - 1)).toHaveText('Hello, world!', {timeout:12000});
+    await expect(get('assistant-message').nth(count - 1)).toHaveText(/^Lorem ipsum\b[\s\S]+\.$/, {timeout:12000});
     await expect(get('stop')).toHaveCount(0);
     expect(submitted).toHaveLength(count);
   };

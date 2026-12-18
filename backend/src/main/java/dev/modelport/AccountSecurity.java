@@ -70,6 +70,10 @@ class AccountSecurity {
         protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
                 throws IOException, ServletException {
             try {
+                if (request.getHeader(ChatInput.KEY_HEADER) != null
+                        && !("POST".equals(request.getMethod()) && "/api/chat/stream".equals(request.getServletPath()))) {
+                    throw ApiError.invalid("Only remote chat requests accept an API key.");
+                }
                 if (List.of("GET", "HEAD", "OPTIONS").contains(request.getMethod())) origin.check(request, false);
                 else guests.requireMutation(request);
                 response.setHeader("Cache-Control", "no-store");

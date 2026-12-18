@@ -10,7 +10,11 @@ export function events(name) {
   });
 }
 const first = ['start', { requestId: 'b1c32ec7-f769-49ab-9940-bc43f3a1b46c', model: 'demo' }];
-assert.deepEqual(events('success'), [first, ...['Hello', ', ', 'world!'].map(text => ['delta', { text }]), ['done', { reason: 'stop' }]]);
+const demo = events('success');
+assert.deepEqual(demo[0], first);
+assert.deepEqual(demo.at(-1), ['done', {reason: 'stop'}]);
+assert.ok(demo.slice(1, -1).every(([type, data]) => type === 'delta' && typeof data.text === 'string'));
+assert.match(demo.slice(1, -1).map(([, data]) => data.text).join(''), /^Lorem ipsum\b[\s\S]+\.$/);
 const failed = events('failure');
 assert.deepEqual(failed, [first, ['error', {code:'stream_failed', detail:'The reply was interrupted.'}]]);
 console.log('Both SSE fixtures passed');

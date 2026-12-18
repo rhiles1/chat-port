@@ -50,6 +50,10 @@ def verify(host, port):
     check(boot["googleEnabled"] and boot["authEnabled"] and not boot["localMail"], "Check login methods")
     check(not boot.get("account") and "accessEmail" not in boot and boot["turnstileSiteKey"], "Check guest mode")
     check(boot["model"] == "demo" and boot["available"], "Unexpected provider")
+    catalog = boot.get("catalog", [])
+    check({m["provider"] for m in catalog} == {"openai", "anthropic", "google"}, "Check provider list")
+    check(all(m["id"].startswith(m["provider"] + "/") and m["name"] and isinstance(m["reasoning"], list)
+              for m in catalog) and len({m["id"] for m in catalog}) == len(catalog), "Check model catalog")
     csrf = boot["csrfToken"]
     check(jar["MP_CSRF"].value == csrf and jar["MP_CSRF"]["secure"] and jar["MP_CSRF"]["httponly"],
           "Check CSRF cookie")

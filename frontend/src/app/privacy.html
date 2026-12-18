@@ -11,14 +11,23 @@
 
   <h2>Messages and history</h2>
   <p>When you send a message, the browser sends it and recent conversation context to the ModelPort server.
-    The public demo streams a fixed greeting. It doesn’t send your chat to Google or an AI model.
-    Please use sample text and leave out sensitive information.</p>
+    Demo mode streams sample text without contacting a model provider. Selecting a model without adding
+    a matching API key keeps you in demo mode. Keep passwords, keys and sensitive information out of messages.</p>
   <ul>
     <li><strong>Guest chats</strong> are saved in this browser. Other people using the same browser profile may see them.
       They stay separate from your account when you sign in.</li>
     <li><strong>Account chats</strong> are saved on the server so you can reopen them from another device.
       ModelPort also stores your email, appearance preference and any previously saved display name.</li>
   </ul>
+
+  <h2>Using your own API key</h2>
+  <p>Adding an API key is optional. ModelPort keeps it only in this tab’s memory. Keys are cleared on
+    reload, when you leave the page or when your sign-in changes. You can remove a key under
+    <strong>Manage keys</strong>. ModelPort doesn’t store keys in chat history, accounts, exports or logs.</p>
+  <p>In live mode, each send or retry passes your key, message and recent conversation context through
+    Cloudflare and the ModelPort server to the selected provider. That provider can process and retain
+    your data under its own terms and may charge your account. Removing a key or deleting a chat here
+    does not delete data already sent to a provider.</p>
 
   <h2>How sign-in works</h2>
   <p>When you choose Sign in with Google, ModelPort uses OpenID Connect to request only

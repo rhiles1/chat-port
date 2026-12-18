@@ -18,19 +18,25 @@ class DemoChatProviderTest {
     }
 
     @Test
-    void emitsThreeSpacedDeltasAndOneCompletion() throws InterruptedException {
+    void emitsSpacedLatinTextAndOneCompletion() throws InterruptedException {
         var timestamps = new LinkedBlockingQueue<Long>();
         long start = System.nanoTime();
         provider.stream(List.of(new ChatProvider.Turn("user", "Synthetic test")), event -> {
             timestamps.add(System.nanoTime());
             events.add(event);
         });
-        for (String expected : List.of("Hello", ", ", "world!")) {
-            assertThat(events.poll(3, TimeUnit.SECONDS)).isEqualTo(new ChatProvider.Delta(expected));
+        var text = new StringBuilder();
+        for (int i = 0; i < 14; i++) {
+            var event = events.poll(3, TimeUnit.SECONDS);
+            assertThat(event).isInstanceOf(ChatProvider.Delta.class);
+            if (i == 0) assertThat(event).isEqualTo(new ChatProvider.Delta("Lorem"));
+            text.append(((ChatProvider.Delta) event).text());
             long delivered = timestamps.remove();
-            assertThat(delivered - start).isGreaterThan(TimeUnit.MILLISECONDS.toNanos(300));
+            assertThat(delivered - start).isGreaterThan(TimeUnit.MILLISECONDS.toNanos(i == 0 ? 200 : 100));
             start = delivered;
         }
+        assertThat(text.toString()).startsWith("Lorem ipsum ").endsWith(".").doesNotContain("Synthetic test");
+        assertThat(text.toString().split("[.]")).hasSizeGreaterThan(5);
         assertThat(events.poll(1, TimeUnit.SECONDS)).isEqualTo(new ChatProvider.Complete(false));
         assertThat(events).isEmpty();
     }
@@ -41,7 +47,7 @@ class DemoChatProviderTest {
         var first = events.poll(3, TimeUnit.SECONDS);
         handle.cancel();
         handle.cancel();
-        assertThat(first).isEqualTo(new ChatProvider.Delta("Hello"));
+        assertThat(first).isEqualTo(new ChatProvider.Delta("Lorem"));
         assertThat(events.poll(650, TimeUnit.MILLISECONDS)).isNull();
     }
 }

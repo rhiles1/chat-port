@@ -46,7 +46,8 @@ final class ChatController {
     SseEmitter stream(HttpServletRequest request) {
         var owner = sessions.requireGuest(request);
         var id = ChatInput.requestId(request.getHeader("Idempotency-Key"));
-        return streams.open(id, owner, ChatInput.parse(request, provider));
+        var input = ChatInput.parse(request, provider);
+        return streams.open(id, owner, input, input.key(request));
     }
 
     @PostMapping("/chat/{requestId}/cancel")

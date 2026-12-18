@@ -21,7 +21,9 @@ export interface Provider {
 const encoder = new TextEncoder();
 export const bytes = (text: string) => encoder.encode(text).length;
 
-export function context(previous: Turn[], user: string, { model, limits }: Provider): Message[] {
+export function context(previous: Turn[], user: string, provider: Provider,
+                        model: string = provider.model, reasoning?: string): Message[] {
+  const { limits } = provider;
   const messages: Message[] = [{ role: 'user', content: user }];
   let length = user.length;
   let inputBytes = bytes(user);
@@ -35,7 +37,7 @@ export function context(previous: Turn[], user: string, { model, limits }: Provi
     if (length > limits.maxContextChars || messages.length + 2 > limits.maxMessages ||
         inputBytes > limits.maxInputBytes) break;
     messages.unshift({ role: 'user', content: turn.user }, { role: 'assistant', content: turn.reply });
-    if (bytes(JSON.stringify({ model, messages })) > 65_536) {
+    if (bytes(JSON.stringify({ model, messages, reasoning })) > 65_536) {
       messages.splice(0, 2);
       break;
     }

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ModelPort chat
-  version: 1.4.0
+  version: 1.5.0
   description: |
     All POSTs require a matching HTTP Origin and X-CSRF-Token from bootstrap.
     Send host-only HttpOnly SameSite=Strict cookies on path / including MP_CSRF
@@ -13,8 +13,10 @@ info:
     Signed-in sessions use MP_ACCOUNT. Login and logout rotate the CSRF token.
     No automatic retries. Refresh bootstrap before a new attempt.
     Chat requests over 65536 bytes fail with 413. Problems contain no input text.
-    Use the active alias and limits reported by bootstrap. A model outage
-    sets available to false and never switches providers or replays a turn.
+    Bootstrap returns the keyless default and the supported provider catalog.
+    Guests and accounts have the same model choices. A caller may opt in to
+    a remote model with their own key, independently for each request.
+    Never infer a destination from a key, save it, or retry with another provider.
 servers:
   - url: /
 paths:
@@ -54,6 +56,13 @@ paths:
           in: header
           required: true
           schema: { type: string, format: uuid }
+        - name: X-ModelPort-Key
+          in: header
+          description: |
+            Required for a catalog model. Forbidden for the default provider.
+            Only send on this route. Kept in tab memory and relayed to the selected
+            provider through ModelPort. Never put in a URL, message or stored history.
+          schema: { type: string, pattern: '^[A-Za-z0-9_.=-]{8,512}$' }
       requestBody:
         required: true
         content:
@@ -64,6 +73,9 @@ paths:
               required: [model, messages]
               properties:
                 model: { $ref: '#/components/schemas/Model' }
+                reasoning:
+                  description: A value in the selected model's reasoning list. Omit for the provider default.
+                  $ref: '#/components/schemas/Reasoning'
                 messages:
                   description: Alternate user/assistant starting and ending with user. Nonblank content, max 16000 total UTF-16 units and 4000 per turn.
                   type: array
@@ -80,11 +92,14 @@ paths:
         '200':
           description: |
             Start carries the requestId and active model. Each delta carries text.
-            The demo sends three deltas about 400 ms apart (success.sse).
-            Gemma streams generated text as it becomes available. Terminal done
+            Demo streams a varying Latin passage beginning with Lorem ipsum.
+            success.sse is one illustration. Remote models stream visible answer
+            text only. Reasoning levels control provider effort. Terminal done
             reasons are stop, length (output cap) and canceled. A terminal
             error carries code and detail (failure.sse). Treat premature EOF
-            as interrupted. Never automatically retry.
+            as interrupted. Safe terminal codes include stream_failed, invalid_key,
+            provider_quota, provider_unavailable, model_unavailable and provider_rejected.
+            Never replay a request or expose a raw upstream error.
           content:
             text/event-stream:
               schema: { type: string }
@@ -369,8 +384,27 @@ components:
                   reply: { type: string, maxLength: 65536 }
                   state: { enum: [complete, length, stopped, interrupted, failed] }
     Model:
+      description: The default alias or the exact ID of an entry in this server's catalog.
+      oneOf:
+        - { enum: [demo, 'gemma3:12b'] }
+        - { $ref: '#/components/schemas/CatalogId' }
+    CatalogId:
       type: string
-      enum: [demo, 'gemma3:12b']
+      pattern: '^(openai|anthropic|google)/[a-z0-9.-]+$'
+      description: Only IDs advertised by the server are accepted. No caller-supplied endpoints.
+    Reasoning:
+      enum: [none, minimal, low, medium, high, xhigh, max]
+    CatalogEntry:
+      type: object
+      required: [id, provider, name, reasoning]
+      properties:
+        id: { $ref: '#/components/schemas/CatalogId' }
+        provider: { enum: [openai, anthropic, google] }
+        name: { type: string }
+        reasoning:
+          type: array
+          uniqueItems: true
+          items: { $ref: '#/components/schemas/Reasoning' }
     Limits:
       type: object
       required: [maxMessages, maxMessageChars, maxContextChars, maxInputBytes, contextTokens, maxOutputTokens]
@@ -388,6 +422,10 @@ components:
       required: [model, available, sessionActive, csrfToken, limits]
       properties:
         model: { $ref: '#/components/schemas/Model' }
+        catalog:
+          description: Supported text models. Access depends on the caller's key.
+          type: array
+          items: { $ref: '#/components/schemas/CatalogEntry' }
         limits: { $ref: '#/components/schemas/Limits' }
         available: { type: boolean }
         sessionActive: { type: boolean }
@@ -410,7 +448,7 @@ components:
   responses:
     Problem:
       description: |
-        400 invalid_request, 401 session_expired, sign-in required, invalid_code or account_changed,
+        400 invalid_request or missing_key, 401 session_expired, sign-in required, invalid_code or account_changed,
         403 forbidden (Origin/CSRF) or verification_failed (hosted guest or email),
         404 not_found (unknown or foreign ID), 409 duplicate_request or version_conflict,
         413 payload_too_large or library_full, 415 unsupported_media_type, 429 rate_limited, 503 unavailable or mail_unavailable.

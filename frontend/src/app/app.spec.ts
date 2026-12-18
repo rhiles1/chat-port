@@ -5,10 +5,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './app';
 import { ChatError, ReplyRequest } from './stream';
 import { demo, gemma } from './providers.fixture';
+import { Model } from './models';
+import { HistoryStore } from './history';
 
 const bootstrapResponse = (provider = demo) => Response.json({
   ...provider, sessionActive: true, csrfToken: 'unit'
 });
+const model: Model = { id: 'openai/test', provider: 'openai', name: 'Test', reasoning: ['low'] };
+const catalog = [model];
+const secret = 'test-synthetic-secret';
 
 describe('chat workspace', () => {
   beforeEach(() => {
@@ -73,7 +78,8 @@ describe('chat workspace', () => {
     const input = ui.querySelector('textarea')!;
     expect(ui.querySelector('h1')?.textContent).toBe('How can I help you?');
     expect(input.placeholder).toBe('Ask anything');
-    expect(ui.textContent).not.toMatch(/demo|fixed response|on this device|guest chats/i);
+    expect(ui.querySelector('[data-testid="model-status"]')?.textContent).toBe('Demo');
+    expect(ui.textContent).not.toMatch(/fixed response|on this device|guest chats/i);
     expect(send.disabled).toBe(true);
     input.value = 'text';
     input.dispatchEvent(new Event('input'));
@@ -111,6 +117,105 @@ describe('chat workspace', () => {
     expect(ui.querySelectorAll('[data-testid="user-message"]')).toHaveLength(1);
     expect(ui.querySelector('[data-testid="assistant-message"]')?.textContent).toBe('<script>value</script>');
     expect(ui.querySelector('script')).toBeNull();
+  });
+
+  it('wipes entered and active keys across account, sign-out and page changes', async () => {
+    const fixture = TestBed.createComponent(App);
+    const app = fixture.componentInstance;
+    await vi.waitFor(() => expect(app.history.loaded()).toBe(true));
+    const ui = fixture.nativeElement as HTMLElement;
+    const key = ui.querySelector<HTMLInputElement>('[data-testid="key-input"]')!;
+    const guest = { ...demo, catalog, csrfToken: 'unit', sessionActive: true };
+    const signed = { ...guest, account: {
+      id: 'signed-in', displayName: '', email: 'test@example.test', theme: 'light' as const
+    } };
+    app.models.update(catalog);
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json([])));
+    for (const session of [signed, guest]) {
+      app.models.use('openai', secret);
+      key.value = secret;
+      await app.sessionChanged(session);
+      expect(app.models.connected().size).toBe(0);
+      expect(app.models.selected()).toBeNull();
+      expect(key.value).toBe('');
+    }
+    app.models.use('openai', secret);
+    window.dispatchEvent(new Event('pagehide'));
+    expect(app.models.connected().size).toBe(0);
+    expect(JSON.stringify([localStorage, sessionStorage])).not.toContain(secret);
+  });
+
+  it('blocks keys in drafts before creating a chat and does not expose them when changing providers', async () => {
+    const fixture = TestBed.createComponent(App);
+    const app = fixture.componentInstance;
+    await vi.waitFor(() => expect(app.history.loaded()).toBe(true));
+    app.models.update(catalog);
+    const ui = fixture.nativeElement as HTMLElement;
+    const key = ui.querySelector<HTMLInputElement>('[data-testid="key-input"]')!;
+    expect(key.type).toBe('password');
+    expect(key.autocomplete).toBe('off');
+    expect(key.disabled).toBe(true);
+    const modal = key.closest('dialog')!;
+    modal.showModal = () => { modal.open = true; };
+    modal.close = () => { modal.open = false; };
+    app.modelDialog().manage();
+    expect(key.disabled).toBe(false);
+    key.value = secret;
+    app.modelDialog().changeTab('google');
+    expect(key.value).toBe('');
+    app.modelDialog().changeTab('openai');
+    key.value = secret;
+    app.modelDialog().add();
+    expect(key.disabled).toBe(true);
+    expect(key.value).toBe('');
+    expect(app.models.live()).toBe(true);
+    const draft = ui.querySelector('textarea')!;
+    draft.value = secret;
+    draft.dispatchEvent(new Event('input'));
+    expect(draft.value).toBe('');
+    app.draft.set('Key ' + secret);
+    await app.submit();
+    expect(app.history.chats()).toHaveLength(0);
+    const persisted = new HistoryStore();
+    await persisted.load();
+    expect(persisted.chats()).toEqual([]);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('starts fresh on provider change, keeps a draft and asks before sharing an older chat', async () => {
+    const response = { ...demo, catalog, csrfToken: 'unit', sessionActive: true };
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json(response)));
+    const run = vi.spyOn(ReplyRequest.prototype, 'run').mockImplementation(async (_, delta) => {
+      delta('reply');
+      return 'complete';
+    });
+    const fixture = TestBed.createComponent(App);
+    const app = fixture.componentInstance;
+    await vi.waitFor(() => expect(app.history.loaded()).toBe(true));
+    const consent = vi.spyOn(app.modelDialog(), 'askToResume').mockImplementation(() => {});
+    app.draft.set('earlier');
+    await app.submit();
+    const older = app.history.current()!;
+    app.draft.set('draft');
+    app.models.use('openai', secret);
+    app.destinationChanged();
+    expect(app.history.current()).toBeUndefined();
+    expect(app.draft()).toBe('draft');
+    await app.submit();
+    expect(run.mock.calls[1][0]).toHaveLength(1);
+    const active = app.history.current()!;
+    app.open(older.id);
+    app.draft.set('share?');
+    await app.submit();
+    expect(consent).toHaveBeenCalledOnce();
+    expect(run).toHaveBeenCalledTimes(2);
+    await app.submit(false, true);
+    expect(run.mock.calls[2][0][0].content).toBe('earlier');
+    app.open(active.id);
+    app.draft.set('next');
+    await app.submit();
+    expect(consent).toHaveBeenCalledOnce();
+    expect(run.mock.calls[3][0][0].content).toBe('draft');
   });
 
   it('preserves a stopped partial reply and prevents concurrent sends', async () => {

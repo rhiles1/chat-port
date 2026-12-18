@@ -55,7 +55,7 @@ function Test-Storage {
     Write-Host "Validated $($redis.Count) opaque, expiring Redis session(s)"
     $rows = Invoke-DatabaseQuery 'SELECT row_to_json(r) FROM chat_requests r'
     $logs = Invoke-Stack logs --no-color
-    $private = 'MP-HTTP-PROBE|MP-Browser-Pine|MP-Recovery-724|Literal <em>|Prior response|Hello, world!|MP_SESSION=|MP_CSRF=|X-CSRF-Token:|__Secure-MP_OIDC=|code_verifier=|client_secret=|id_token='
+    $private = 'MP-HTTP-PROBE|MP-Browser-Pine|MP-Recovery-724|Literal <em>|Prior response|Lorem ipsum|mp-synthetic-|X-ModelPort-Key:|MP_SESSION=|MP_CSRF=|X-CSRF-Token:|__Secure-MP_OIDC=|code_verifier=|client_secret=|id_token='
     if (($rows -match $private) -or ($logs -match $private)) { throw 'Sensitive data in metadata or service logs' }
     Write-Host 'No test prompts, replies or cookies detected in metadata or logs'
 }
@@ -157,7 +157,7 @@ try {
     if ((Invoke-DatabaseQuery 'SELECT count(*) FROM conversation_turns') -ne '2') {
         throw 'Unexpected transcript count after account tests'
     }
-    if ((Invoke-Stack logs api web postgres redis --no-color) -match 'example\.test|Cedar journal|Linden journal|MP_ACCOUNT=|X-ModelPort-Account:|__Secure-MP_OIDC=|code_verifier=|client_secret=|id_token=') {
+    if ((Invoke-Stack logs api web postgres redis --no-color) -match 'mp-synthetic-|X-ModelPort-Key:|example\.test|Cedar journal|Linden journal|MP_ACCOUNT=|X-ModelPort-Account:|__Secure-MP_OIDC=|code_verifier=|client_secret=|id_token=') {
         throw 'Private account data in service logs'
     }
     Write-Host 'Verified account storage and isolated email delivery. All checks passed.'
