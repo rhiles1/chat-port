@@ -82,9 +82,9 @@ final class OllamaChatProvider implements ChatProvider {
                 generate(request, receiver, canceled, active);
             } catch (InterruptedException interrupted) {
                 Thread.currentThread().interrupt();
-                if (!canceled.get()) receiver.accept(new Failure());
+                if (!canceled.get()) receiver.accept(Failure.STREAM_FAILED);
             } catch (IOException | RuntimeException failed) {
-                if (!canceled.get()) receiver.accept(new Failure());
+                if (!canceled.get()) receiver.accept(Failure.STREAM_FAILED);
             } finally {
                 active.set(null);
             }

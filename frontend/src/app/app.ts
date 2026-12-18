@@ -4,11 +4,13 @@ import {
 import { CdkTrapFocus } from '@angular/cdk/a11y';
 import { darkMode } from './theme';
 import { AccountDialog } from './account-dialog';
+import { ModelDialog } from './model-dialog';
+import { Models, providerIds, providers } from './models';
 import { fits, VersionConflict, Workspace } from './account';
 import { CdkMenu, CdkMenuItem, CdkMenuTrigger } from '@angular/cdk/menu';
 import {
   LucideArchive, LucideArrowDown, LucideArrowUp, LucideBraces, LucideCopy, LucideEllipsis,
-  LucideSettings, LucideUserRound,
+  LucideSettings, LucideUserRound, LucideChevronDown, LucideBrain, LucideKeyRound,
   LucideFileText, LucideKeyboard, LucideLayers, LucideMessageSquare,
   LucideMoon, LucidePanelLeft, LucidePencil, LucideSquarePen,
   LucideRotateCcw, LucideSearch, LucideSquare, LucideSun, LucideTrash, LucideX
@@ -23,9 +25,10 @@ type Modal = 'rename' | 'delete' | 'clear' | 'keys';
 @Component({
   selector: 'mp-root',
   templateUrl: './app.html',
-  providers: [Workspace],
+  providers: [Workspace, Models],
   imports: [
-    AccountDialog, LucideArchive, LucideSettings, LucideUserRound,
+    AccountDialog, ModelDialog, LucideArchive, LucideSettings, LucideUserRound,
+    LucideChevronDown, LucideBrain, LucideKeyRound,
     CdkMenu, CdkMenuItem, CdkMenuTrigger, CdkTrapFocus, LucideLayers,
     LucideArrowDown, LucideArrowUp, LucideBraces, LucideCopy, LucideEllipsis,
     LucideFileText, LucideKeyboard, LucideMessageSquare,
@@ -37,6 +40,7 @@ type Modal = 'rename' | 'delete' | 'clear' | 'keys';
     '(window:offline)': 'offline.set(true)',
     '(window:keydown)': 'shortcut($event)',
     '(window:focus)': 'refocus()',
+    '(window:pagehide)': 'leave()',
   }
 })
 export class App {
@@ -48,6 +52,15 @@ export class App {
   private readonly search = viewChild<ElementRef<HTMLInputElement>>('search');
   private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
   readonly accountDialog = viewChild.required(AccountDialog);
+  readonly models = inject(Models);
+  readonly modelDialog = viewChild.required(ModelDialog);
+  readonly providers = providers;
+  readonly providerIds = providerIds;
+  readonly routeName = computed(() => {
+    const model = this.models.selected();
+    return model && this.models.live() ? model.name : this.provider()?.model === 'gemma3:12b' ? 'Gemma 3 12B' : 'Demo';
+  });
+  private resumeRetry = false;
   private readonly renameInput = viewChild<ElementRef<HTMLInputElement>>('renameInput');
   private readonly toggle = viewChild<ElementRef<HTMLButtonElement>>('toggle');
   private readonly screen = globalThis.matchMedia?.('(max-width: 760px)');
@@ -104,6 +117,7 @@ export class App {
     this.appearance?.addEventListener('change', useSystemTheme);
     if (this.sessionChanges) this.sessionChanges.onmessage = () => this.expire();
     this.destroyRef.onDestroy(() => {
+      this.models.reset();
       this.sessionChanges?.close();
       this.appearance?.removeEventListener('change', useSystemTheme);
       this.screen?.removeEventListener('change', onChange);
@@ -124,6 +138,8 @@ export class App {
   }
 
   private clearView(): void {
+    this.models.reset();
+    this.modelDialog().close();
     this.draft.set('');
     this.query.set('');
     this.name.set('');
@@ -137,6 +153,7 @@ export class App {
     const changed = info.account?.id !== this.history.owner();
     const initial = !this.history.loaded();
     if (changed) this.clearView();
+    this.models.update(info.model === 'demo' ? info.catalog : []);
     const { model, available, limits } = info;
     this.provider.set({ model, available, limits });
     await this.history.apply(info, reload);
@@ -147,6 +164,7 @@ export class App {
   }
 
   async sessionChanged(info: Bootstrap): Promise<void> {
+    this.models.reset();
     this.refreshId++;
     this.checking.set(false);
     this.updating.set(true);
@@ -171,6 +189,12 @@ export class App {
     this.history.reset();
     this.notify('Your session changed. Checking your sign-in…');
     void this.refresh();
+  }
+
+  leave(): void {
+    this.models.reset();
+    this.modelDialog().close();
+    this.request()?.abort.abort();
   }
 
   refocus(): void {
@@ -232,9 +256,36 @@ export class App {
     this.skipped.set(false);
     if (!id) this.archived.set(false);
     this.history.select(id);
+    const chat = this.history.current();
+    const previous = chat && this.models.previous(chat);
+    if (previous) this.models.select(previous);
     if (this.mobile()) this.sidebar.set(false);
     if (focus) this.afterRender(() => this.composer().nativeElement.focus());
     this.scroll();
+  }
+
+  destinationChanged(): void {
+    if (!this.history.current() || this.history.unsaved()) return;
+    this.history.select(null);
+    this.skipped.set(false);
+    this.archived.set(false);
+    this.query.set('');
+    this.notify('Started a new chat');
+  }
+
+  enterText(input: HTMLTextAreaElement | HTMLInputElement, rename = false): void {
+    if (this.models.containsKey(input.value)) {
+      input.value = rename ? this.name() : this.draft();
+      this.notify('Use Add key for API keys. Keep them out of chat history.');
+      return;
+    }
+    if (rename) this.name.set(input.value);
+    else this.draft.set(input.value);
+  }
+
+  resume(live: boolean): void {
+    if (!live) this.models.select(null);
+    void this.submit(this.resumeRetry, true);
   }
 
   private scroll(): void {
@@ -260,7 +311,7 @@ export class App {
     }
   }
 
-  async submit(retry = false): Promise<void> {
+  async submit(retry = false, confirmed = false): Promise<void> {
     if (this.busy() || this.history.syncError() || this.offline() || (!retry && !this.sendable())) return;
     const owner = this.history.owner();
     const current = this.history.current();
@@ -270,11 +321,27 @@ export class App {
     const user = retry ? chat.turns.at(-1)?.user : this.draft().trim();
     if (!user) return;
 
+    if (this.models.containsKey(user)) {
+      this.notify('Remove the API key from this message before sending.');
+      return;
+    }
     const previous = retry ? chat.turns.slice(0, -1) : chat.turns;
+    if (this.models.containsKey(chat.title) || previous.some(turn =>
+      this.models.containsKey(turn.user) || this.models.containsKey(turn.reply))) {
+      this.notify('This chat may contain a key. Start a new chat instead.');
+      return;
+    }
+    const remote = this.models.request();
+    if (remote && current && !confirmed && this.models.previous(current)?.id !== remote.model) {
+      this.resumeRetry = retry;
+      this.modelDialog().askToResume();
+      return;
+    }
     if (owner && !fits({ ...chat, turns: [...previous, { user, reply: '', state: 'complete' }] })) {
       this.notify('Chat limit reached. Start a new chat to continue.');
       return;
     }
+    this.toast.set('');
     this.skipped.set(false);
     const active = new ReplyRequest();
     this.request.set(active);
@@ -300,11 +367,12 @@ export class App {
         return;
       }
       await this.apply(info);
+      active.signal.throwIfAborted();
       if (!info.available) throw new Unavailable('Chat is unavailable. Please try again later.');
       if (user.length > info.limits.maxMessageChars || bytes(user) > info.limits.maxInputBytes) {
         throw new ChatError('This message exceeds the input limit. Send a shorter message.');
       }
-      const messages = context(previous, user, info);
+      const messages = context(previous, user, info, remote?.model, remote?.reasoning);
       this.skipped.set(messages.length < previous.length * 2 + 1);
       const state = await active.run(messages, text => {
         reply += text;
@@ -316,11 +384,14 @@ export class App {
         } finally {
           this.verifying.set(false);
         }
-      });
+      }, remote);
       await save(active.stopped ? 'stopped' : state);
     } catch (error) {
       if (this.request() !== active) return;
-      if (owner && error instanceof SessionExpired) return this.expire();
+      if (error instanceof SessionExpired) {
+        this.models.reset();
+        if (owner) return this.expire();
+      }
       if (!active.stopped && (error instanceof Unavailable || !(error instanceof ChatError))) {
         this.provider.update(value => value && { ...value, available: false });
       }
@@ -332,7 +403,11 @@ export class App {
         this.handleError(failure);
       }
     } finally {
-      if (this.request() === active) this.request.set(null);
+      if (this.request() === active) {
+        const saved = this.history.current();
+        if (remote && saved && saved.id === chat.id && !this.history.unsaved()) this.models.remember(saved);
+        this.request.set(null);
+      }
       if (!this.destroyRef.destroyed && !this.mobile() && !this.dialog().nativeElement.open) {
         this.composer().nativeElement.focus();
       }
@@ -442,7 +517,8 @@ export class App {
   }
 
   shortcut(event: KeyboardEvent): void {
-    if (this.dialog().nativeElement.open || this.accountDialog().isOpen() || event.defaultPrevented || event.isComposing) return;
+    if (this.dialog().nativeElement.open || this.accountDialog().isOpen() || this.modelDialog().isOpen() ||
+        event.defaultPrevented || event.isComposing) return;
     const key = event.key.toLowerCase();
     if (event.ctrlKey || event.metaKey) {
       if (key === 'k') {

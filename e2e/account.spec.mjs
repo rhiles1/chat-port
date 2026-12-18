@@ -1,14 +1,15 @@
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { expect, test } from '@playwright/test';
+import { addKey, checkPrivacy, exerciseProviders, providerWorkspace, selectModel } from './provider-fixture.mjs';
 
 const inbox = process.env.MODELPORT_MAILPIT;
 const ui = (page, name) => page.getByTestId(name);
 const chats = page => ui(page, 'conversation');
-const reply = 'Hello, world!';
+const reply = /^Lorem ipsum\b.+\.$/;
 
 // Keep temporary sign-in codes out of Playwright artifacts.
-test.use({ screenshot: 'off', trace: 'off', video: 'off' });
+test.use({ screenshot: 'off', trace: 'off', video: 'off', serviceWorkers: 'block' });
 test.skip(inbox === undefined, 'Requires the disposable compose.mailpit.yaml overlay');
 
 async function mail(path) {
@@ -223,3 +224,34 @@ test('email accounts sync across devices and keep guest and account histories se
     await openChat(page, local);
     expect(guestUploaded).toBe(false);
   });
+
+test('account chats sync without keys and changing identity clears connections', async ({ page, baseURL }) => {
+  expect(['localhost', '127.0.0.1', 'mailpit']).toContain(new URL(inbox).hostname);
+  const workspace = await providerWorkspace(page, baseURL);
+  const [model] = workspace.models;
+  await selectModel(workspace, model);
+  await addKey(workspace, model.provider);
+  await signIn(page, 'model-' + randomUUID() + '@example.test');
+  await expect(ui(page, 'key-manager')).toHaveText('Add key');
+  await exerciseProviders(workspace, true);
+
+  const loaded = page.waitForResponse('**/api/conversations');
+  await page.reload();
+  const history = await (await loaded).json();
+  expect(history).toHaveLength(3);
+  expect(JSON.stringify(history).includes('mp-synthetic-')).toBe(false);
+  await expect(chats(page)).toHaveCount(3);
+  await expect(ui(page, 'key-manager')).toHaveText('Add key');
+  await ui(page, 'clear-history').click();
+  await ui(page, 'confirm').click();
+  await expect(chats(page)).toHaveCount(0);
+
+  await selectModel(workspace, model);
+  await addKey(workspace, model.provider);
+  await signOut(page);
+  await expect(ui(page, 'key-manager')).toHaveText('Add key');
+  await selectModel(workspace, model);
+  await expect(ui(page, 'model-status')).toHaveText('Demo');
+  expect(workspace.attempts).toHaveLength(3);
+  await checkPrivacy(workspace);
+});

@@ -1,0 +1,96 @@
+<dialog #chooser class="chooser" aria-labelledby="choose-model" (keydown)="navigate($event)">
+  <button class="icon close" aria-label="Close model picker" (click)="close()"><svg lucideX></svg></button>
+  <h2 id="choose-model">Choose a model</h2>
+  <div class="find">
+    <svg lucideSearch></svg>
+    <input #query type="search" placeholder="Search models" aria-label="Search models" autocomplete="off" spellcheck="false"
+      data-testid="model-search" [value]="search()" (input)="search.set(query.value)">
+  </div>
+  <div class="filters" role="group" aria-label="Provider">
+    <button data-testid="provider-all" [attr.aria-pressed]="filter() === 'all'" (click)="filter.set('all')">All</button>
+    @for (id of providerIds; track id) {
+      <button [attr.data-testid]="'provider-' + id" [attr.aria-pressed]="filter() === id" (click)="filter.set(id)">
+        <img [src]="'/providers/' + id + '.svg'" alt="" width="16" height="16">{{ providers[id].name }}
+      </button>
+    }
+  </div>
+  <div class="results" role="group" aria-label="Available models">
+    @if (showDemo()) {
+      <button class="model" data-testid="model-option" data-model="demo" [attr.aria-pressed]="!models.selected()" (click)="select(null)">
+        <img src="/mark.svg" alt="" width="22" height="22">
+        <span>Demo</span>
+        <small>No key needed</small>
+        @if (!models.selected()) { <svg class="check" lucideCheck></svg> }
+      </button>
+    }
+    @for (item of results(); track item.id) {
+      <button class="model" data-testid="model-option" [attr.data-model]="item.id" [title]="item.id"
+        [attr.aria-pressed]="models.selected()?.id === item.id" (click)="select(item)">
+        <img [src]="'/providers/' + item.provider + '.svg'" [alt]="providers[item.provider].name" width="21" height="21">
+        <span>{{ item.name }}</span>
+        @if (item.reasoning.length) { <svg lucideBrain aria-label="Supports reasoning" role="img"></svg> }
+        @if (models.connected().has(item.provider)) { <svg lucideKeyRound class="check" aria-label="Key active" role="img"></svg> }
+        @if (models.selected()?.id === item.id) { <svg class="check" lucideCheck></svg> }
+      </button>
+    } @empty {
+      @if (!showDemo()) { <p class="empty">No matching models</p> }
+    }
+  </div>
+  <p class="foot" role="status">
+    {{ results().length }} {{ results().length === 1 ? 'model' : 'models' }}
+    <span>{{ hasChat() && models.connected().size ? 'Switching live models starts a new chat.' : 'Models without a key run in demo mode.' }}</span>
+  </p>
+</dialog>
+
+<dialog #keys class="keys-panel" aria-labelledby="api-keys" (cancel)="clearEntry(true)">
+  <button class="icon close" aria-label="Close API keys" data-testid="key-close" (click)="close()"><svg lucideX></svg></button>
+  <h2 id="api-keys">API keys</h2>
+  <div class="key-tabs" role="group" aria-label="Key provider">
+    @for (id of providerIds; track id) {
+      <button [attr.data-testid]="'key-' + id" [attr.aria-pressed]="tab() === id" (click)="changeTab(id)">
+        <img [src]="'/providers/' + id + '.svg'" alt="" width="20" height="20">
+        {{ providers[id].name }}
+        @if (models.connected().has(id)) { <span class="dot" aria-label="Key active" role="img"></span> }
+      </button>
+    }
+  </div>
+  <div class="field">
+    <label for="private-key">{{ providers[tab()].name }} API key</label>
+    <a [href]="providers[tab()].url" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">
+      Get key <svg lucideArrowUpRight></svg>
+    </a>
+  </div>
+  <input #password id="private-key" type="password" disabled autocomplete="off" data-1p-ignore data-lpignore="true"
+    data-bwignore spellcheck="false" autocorrect="off" autocapitalize="none" data-testid="key-input"
+    (copy)="$event.preventDefault()" (cut)="$event.preventDefault()" (dragstart)="$event.preventDefault()"
+    [placeholder]="configured() ? '••••••••••••  ·  Replace key' : 'Paste your API key'"
+    aria-describedby="key-disclosure" [attr.aria-invalid]="!!error()" (input)="entered.set(!!password.value.trim()); error.set('')"
+    (keydown.enter)="$event.preventDefault(); entered() && add()">
+  @if (error()) { <p class="danger" role="alert">{{ error() }}</p> }
+  <div id="key-disclosure">
+    <svg lucideLockKeyhole></svg>
+    <p>Your key is held only in this tab’s memory. On each send, ModelPort forwards it with your message
+      and recent chat history to {{ providers[tab()].name }}. Usage charges may apply.
+      <a href="/privacy" target="_blank" rel="noopener">Privacy</a>
+    </p>
+  </div>
+  @if (hasChat()) { <p class="fresh">Using a key starts a new chat.</p> }
+  <div class="dialog-actions">
+    @if (configured()) {
+      <button class="clear" data-testid="key-clear" (click)="remove()">Clear key</button>
+    }
+    <button class="primary" data-testid="key-save" (click)="add()" [disabled]="!entered()">
+      {{ configured() ? 'Replace key' : 'Use key' }}
+    </button>
+  </div>
+</dialog>
+
+<dialog #history aria-labelledby="resume-chat">
+  <h2 id="resume-chat">Use this chat with {{ models.selected()?.name }}?</h2>
+  <p>Sending will share recent messages with {{ providers[models.selected()?.provider ?? 'openai'].name }} using your API key. Charges may apply.</p>
+  <div class="dialog-actions">
+    <button (click)="close()">Cancel</button>
+    <button data-testid="demo-history" (click)="confirmResume(false)">Use demo</button>
+    <button data-testid="confirm-history" class="primary" (click)="confirmResume(true)">Include history</button>
+  </div>
+</dialog>

@@ -46,11 +46,12 @@ final class GuestSessions {
 
     record Bootstrap(String model, boolean available, boolean sessionActive, String csrfToken,
                      ChatProvider.Limits limits, String turnstileSiteKey, boolean authEnabled,
-                     AccountIdentity account, boolean googleEnabled, boolean localMail) {}
+                     AccountIdentity account, boolean googleEnabled, boolean localMail, List<RemoteModel> catalog) {}
 
     private Bootstrap describe(boolean active, String csrf) {
         return new Bootstrap(provider.model(), provider.available(), active, csrf, provider.limits(), turnstile.siteKey(),
-                delivery.enabled(), AccountIdentity.current(), google.enabled(), !origin.hosted() && delivery.localMail());
+                delivery.enabled(), AccountIdentity.current(), google.enabled(), !origin.hosted() && delivery.localMail(),
+                RemoteModel.catalog(provider));
     }
 
     Bootstrap bootstrap(HttpServletRequest request, HttpServletResponse response) {

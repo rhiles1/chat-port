@@ -1,4 +1,5 @@
 import type { Message, Provider } from './conversation';
+import { keyProblem, Model, RemoteRequest } from './models';
 
 export class ChatError extends Error {}
 export class Unavailable extends ChatError {}
@@ -15,11 +16,24 @@ function interrupted(): never {
   throw new ChatError('The reply was interrupted. Retry when you’re ready.');
 }
 
+// Never surface upstream error text. It can echo request headers or user input.
+function providerError(code: unknown): never {
+  switch (code) {
+    case 'missing_key': throw new ChatError('Add an API key for this provider before sending.');
+    case 'invalid_key': throw new ChatError('The provider rejected your API key. Replace it in Manage keys.');
+    case 'provider_quota': throw new ChatError('Provider limit reached. Check your quota or try again later.');
+    case 'provider_unavailable': throw new ChatError('The provider is unavailable. Try again later.');
+    case 'model_unavailable': throw new ChatError('This model is unavailable. Check your access or choose another model.');
+    case 'provider_rejected': throw new ChatError('The provider rejected this request. Check your message and model settings.');
+    default: interrupted();
+  }
+}
+
 export async function readReply(
   stream: ReadableStream<Uint8Array>,
   requestId: string,
   onText: (text: string) => void,
-  model: Provider['model'],
+  model: string,
 ): Promise<'complete' | 'length' | 'stopped'> {
   const reader = stream.getReader();
   const decoder = new TextDecoder('utf-8', { fatal: true });
@@ -54,6 +68,7 @@ export async function readReply(
           continue;
         }
         const payload = JSON.parse(data.join('\n'));
+        if (event === 'error') providerError(payload.code);
         if (!started) {
           if (event !== 'start' || payload.requestId !== requestId || payload.model !== model) interrupted();
           started = true;
@@ -72,7 +87,8 @@ export async function readReply(
         data = [];
       }
     }
-  } catch {
+  } catch (error) {
+    if (error instanceof ChatError) throw error;
     interrupted();
   } finally {
     void reader.cancel().catch(() => {});
@@ -80,6 +96,7 @@ export async function readReply(
 }
 
 export interface Bootstrap extends Provider {
+  catalog?: Model[];
   sessionActive: boolean;
   csrfToken: string;
   authEnabled?: boolean;
@@ -103,7 +120,11 @@ async function checked(path: string, options: RequestInit): Promise<Response> {
   }
   if (result.status === 409) throw new ChatError('This request was already sent.');
   if (result.status === 413) throw new ChatError('This message is too long. Try a shorter one.');
-  if (result.status === 400) throw new ChatError('The message was rejected. Check the text and try again.');
+  if (result.status === 400) {
+    const problem = await result.json().catch(() => null);
+    if (problem?.code === 'missing_key') providerError(problem.code);
+    throw new ChatError('The request was rejected. Check your message and model settings.');
+  }
   if (result.status === 429) throw new ChatError('Too many requests. Wait a moment and retry.');
   throw new Unavailable('ModelPort is unavailable. Please try again later.');
 }
@@ -126,7 +147,7 @@ export class ReplyRequest {
   stopped = false;
 
   async run(messages: Message[], onText: (text: string) => void, info: Bootstrap,
-            verify: (siteKey: string) => Promise<string>) {
+            verify: (siteKey: string) => Promise<string>, remote?: RemoteRequest) {
     const { signal } = this;
     if (!info.account && !info.sessionActive) {
       const headers: Record<string, string> = { 'X-CSRF-Token': info.csrfToken };
@@ -145,23 +166,46 @@ export class ReplyRequest {
       info = session;
     }
     signal.throwIfAborted();
+    if (remote) {
+      const allowed = info.catalog?.find(m => m.id === remote.model && m.provider === remote.provider);
+      if (!allowed || !remote.model.startsWith(remote.provider + '/') ||
+          (remote.reasoning && !allowed.reasoning.includes(remote.reasoning))) providerError('model_unavailable');
+      if (keyProblem(remote.provider, remote.key)) providerError('invalid_key');
+      if (messages.some(m => m.content.includes(remote.key))) throw new ChatError('Remove the API key from this message.');
+    }
+    const model = remote?.model ?? info.model;
     this.csrf = info.csrfToken;
     this.accountId = info.account?.id;
     const response = await checked('chat/stream', {
       signal,
       method: 'POST',
+      mode: 'same-origin',
+      redirect: 'error',
       headers: {
         'Content-Type': 'application/json',
+        ...(remote ? { 'X-ModelPort-Key': remote.key } : {}),
         ...(this.accountId ? { 'X-ModelPort-Account': this.accountId } : {}),
         'Idempotency-Key': this.id,
         'X-CSRF-Token': this.csrf,
       },
-      body: JSON.stringify({ model: info.model, messages })
+      body: JSON.stringify({ model, messages, reasoning: remote?.reasoning || undefined })
     });
     if (!response.body) interrupted();
-    return readReply(response.body, this.id, text => {
-      if (!this.stopped) onText(text);
-    }, info.model);
+    // Withhold only a suffix matching the start of the key. Even a misbehaving
+    // provider splitting an echoed key across deltas cannot put it in history.
+    let tail = '';
+    const state = await readReply(response.body, this.id, text => {
+      if (this.stopped) return;
+      if (!remote) return onText(text);
+      const chunk = tail + text;
+      if (chunk.includes(remote.key)) throw new ChatError('A sensitive reply was blocked.');
+      let n = Math.min(remote.key.length - 1, chunk.length);
+      while (n && !remote.key.startsWith(chunk.slice(-n))) n--;
+      tail = n ? chunk.slice(-n) : '';
+      if (chunk.length > n) onText(chunk.slice(0, chunk.length - n));
+    }, model);
+    if (tail && !this.stopped) onText(tail);
+    return state;
   }
 
   async stop(): Promise<void> {

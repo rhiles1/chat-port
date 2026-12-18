@@ -30,7 +30,7 @@ async function mockSignIn({ page, baseURL }, {
     }
     if (target.pathname === '/api/bootstrap') {
       return route.fulfill({ json: {
-        available: true, model: 'demo', sessionActive: false, account: null,
+        available: true, model: 'demo', catalog: [], sessionActive: false, account: null,
         googleEnabled: google, authEnabled: email, turnstileSiteKey: 'mock-site', csrfToken: 'mock-csrf',
         limits: { maxMessages: 31, maxMessageChars: 4000, maxContextChars: 16000,
           maxInputBytes: 65536, contextTokens: 0, maxOutputTokens: 0 },
@@ -159,7 +159,8 @@ for (const { mobile, google } of [
       await page.goto(hosted);
       await expect(page.getByRole('heading', { level: 1 })).toHaveText('How can I help you?');
       await expect(ui(page, 'composer')).toHaveAttribute('placeholder', 'Ask anything');
-      await expect(page.locator('main')).not.toContainText(/demo|fixed response|enter to send|chats sync|history stays/i);
+      await expect(ui(page, 'model-status')).toHaveText('Demo');
+      await expect(page.locator('main')).not.toContainText(/fixed response|enter to send|chats sync|history stays/i);
       if (mobile) await ui(page, 'sidebar-toggle').click();
       await expect(ui(page, 'sign-in')).toHaveText('Sign in');
       await expect(page.locator('aside')).not.toContainText(/on this device|guest chats|your chats will appear|sync chats/i);

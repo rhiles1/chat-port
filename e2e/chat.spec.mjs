@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 
 const results = process.env.RESULTS_DIR ?? 'test-results';
 const requests = { completed: [], canceled: [], timings: [] };
-const greeting = 'Hello, world!';
+const demoReply = /^Lorem ipsum\b.+\.$/;
 const probe = 'MP-Browser-Pine-741';
 const id = (page, name) => page.getByTestId(name);
 const replies = page => id(page, 'assistant-message');
@@ -21,7 +21,8 @@ test.beforeEach(async ({ page }) => {
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('How can I help you?');
   await expect(id(page, 'composer')).toBeVisible();
   await expect(id(page, 'composer')).toHaveAttribute('placeholder', 'Ask anything');
-  await expect(page.locator('main')).not.toContainText(/\bdemo\b|fixed response|enter to send/i);
+  await expect(id(page, 'model-status')).toHaveText('Demo');
+  await expect(page.locator('main')).not.toContainText(/fixed response|enter to send/i);
 });
 
 // Capture actual changes to the displayed answer without wrapping fetch or
@@ -31,10 +32,11 @@ async function start(page, text, action = 'send') {
   const index = await id(page, 'user-message').count() - Number(action === 'retry');
   await page.evaluate(index => {
     window.deltas = [];
+    window.streamStarted = Date.now();
     window.observer = new MutationObserver(() => {
       const messages = document.querySelectorAll('[data-testid="assistant-message"]');
       const value = messages[index]?.textContent.trim();
-      if (value?.startsWith('Hello') && window.deltas.at(-1)?.value !== value) {
+      if (value?.startsWith('Lorem') && window.deltas.at(-1)?.value !== value) {
         window.deltas.push({ value, at: Date.now() });
       }
     });
@@ -50,32 +52,39 @@ async function start(page, text, action = 'send') {
   const request = response.request();
   expect(request.method()).toBe('POST');
   expect(Boolean(request.headers()['x-csrf-token'])).toBe(true);
+  expect(request.headers()['x-modelport-key'] === undefined).toBe(true);
+  expect(request.postDataJSON().model).toBe('demo');
   expect(request.postDataJSON().messages.at(-1)).toEqual({ role: 'user', content: text });
   const requestId = request.headers()['idempotency-key'];
   expect(requestId).toMatch(/^[a-f0-9-]{36}$/);
-  // Poll each animation frame to catch the first chunk's 400 ms window.
+  // The observer records the first delta even if the next one arrives before polling.
   await page.waitForFunction(() => window.deltas.length > 0, undefined, { timeout: 5000 });
-  expect(await page.evaluate(() => window.deltas[0].value)).toBe('Hello');
+  expect(await page.evaluate(() => window.deltas[0].value)).toBe('Lorem');
   await expect(id(page, 'stop')).toBeVisible();
-  await expect(replies(page).last()).toHaveText('Hello');
   return requestId;
 }
 
 async function complete(page, text, action) {
   const requestId = await start(page, text, action);
   await expect(id(page, 'stop')).toBeHidden();
-  await expect(replies(page).last()).toHaveText(greeting);
-  const changes = await page.evaluate(() => {
+  await expect(replies(page).last()).toHaveText(demoReply);
+  const { changes, started } = await page.evaluate(() => {
     window.observer.disconnect();
-    return window.deltas;
+    return { changes: window.deltas, started: window.streamStarted };
   });
-  expect(changes.map(delta => delta.value)).toEqual(['Hello', 'Hello,', greeting]);
-  const [first, middle, last] = changes.map(delta => delta.at);
-  expect(last - first).toBeGreaterThan(400);
-  const trace = { requestId, first, middle, last };
+  expect(changes.length).toBeGreaterThanOrEqual(7);
+  for (let i = 1; i < changes.length; i++) {
+    expect(changes[i].value.startsWith(changes[i - 1].value)).toBe(true);
+  }
+  const first = changes[0].at;
+  const last = changes.at(-1).at;
+  expect(last - started).toBeGreaterThan(1700);
+  expect(last - first).toBeGreaterThan(1200);
+  const trace = { requestId, first, last, deltas: changes.length };
   requests.timings.push(trace);
   requests.completed.push(requestId);
   console.log('Rendered deltas (epoch ms)', JSON.stringify(trace));
+  return changes.at(-1).value;
 }
 
 async function snapshot(page, name) {
@@ -99,7 +108,7 @@ async function exported(page, format) {
   return content;
 }
 
-test('two live replies, copy, local history, search, exports and deletion', async ({ page }) => {
+test('two streamed demo replies, copy, local history, search, exports and deletion', async ({ page }) => {
   const second = 'Literal <em>text</em> and 🌲';
   const title = 'Forest notebook';
   const streams = [];
@@ -107,27 +116,28 @@ test('two live replies, copy, local history, search, exports and deletion', asyn
     if (isStream(request)) streams.push(request.postDataJSON());
   });
   await snapshot(page, 'desktop-empty');
-  await complete(page, probe, 'enter');
+  const firstReply = await complete(page, probe, 'enter');
   await expect(id(page, 'conversation')).toContainText(probe);
-  await complete(page, second);
+  const secondReply = await complete(page, second);
+  const answers = [firstReply, secondReply];
   await expect(id(page, 'user-message')).toHaveText([probe, second]);
   expect(streams[1]).toEqual({ model: 'demo', messages: [
     { role: 'user', content: probe },
-    { role: 'assistant', content: greeting },
+    { role: 'assistant', content: firstReply },
     { role: 'user', content: second },
   ] });
-  await expect(replies(page)).toHaveText([greeting, greeting]);
+  await expect(replies(page)).toHaveText(answers);
   await snapshot(page, 'desktop-chat');
   await id(page, 'copy').last().click();
-  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(greeting);
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(secondReply);
   await id(page, 'theme').click();
   await snapshot(page, 'desktop-dark');
   await page.reload();
-  await expect(replies(page)).toHaveText([greeting, greeting]);
+  await expect(replies(page)).toHaveText(answers);
   await id(page, 'new-chat').click();
   await expect(replies(page)).toHaveCount(0);
   await id(page, 'conversation').click();
-  await expect(replies(page)).toHaveText([greeting, greeting]);
+  await expect(replies(page)).toHaveText(answers);
 
   await menu(page, 'rename');
   await id(page, 'rename-input').fill(title);
@@ -140,12 +150,11 @@ test('two live replies, copy, local history, search, exports and deletion', asyn
   await id(page, 'search').fill('');
 
   const json = JSON.parse(await exported(page, 'json'));
-  expect(json).toEqual({ title, turns: [probe, second].map(user => ({
-    user, reply: greeting, state: 'complete',
+  expect(json).toEqual({ title, turns: [probe, second].map((user, index) => ({
+    user, reply: answers[index], state: 'complete',
   })) });
   const markdown = await exported(page, 'md');
-  for (const item of [title, probe, second]) expect(markdown).toContain(item);
-  expect(markdown.split(greeting)).toHaveLength(3);
+  for (const item of [title, probe, second, ...answers]) expect(markdown).toContain(item);
   await menu(page, 'delete');
   await id(page, 'confirm').click();
   await expect(id(page, 'conversation')).toHaveCount(0);
@@ -155,7 +164,7 @@ test('two live replies, copy, local history, search, exports and deletion', asyn
   expect(streams).toHaveLength(2);
 });
 
-test('stop during the first chunk and send again', async ({ page }) => {
+test('stop after the first chunk and send again', async ({ page }) => {
   const requestId = await start(page, probe + ' stop');
   const cancel = page.waitForResponse('**/api/chat/' + requestId + '/cancel');
   await id(page, 'stop').click();
@@ -163,9 +172,10 @@ test('stop during the first chunk and send again', async ({ page }) => {
   requests.canceled.push(requestId);
   await page.evaluate(() => window.observer.disconnect());
   await expect(id(page, 'stopped')).toBeVisible();
-  await expect(replies(page)).toHaveText(['Hello']);
-  await complete(page, probe + ' following stop');
-  await expect(replies(page)).toHaveText(['Hello', greeting]);
+  const partial = await replies(page).textContent();
+  expect(partial).toMatch(/^Lorem\b/);
+  const answer = await complete(page, probe + ' following stop');
+  await expect(replies(page)).toHaveText([partial, answer]);
 });
 
 test('a reload preserves the interrupted reply until a manual retry', async ({ page }) => {
@@ -178,19 +188,19 @@ test('a reload preserves the interrupted reply until a manual retry', async ({ p
   requests.canceled.push(requestId);
   await page.reload();
   await expect(id(page, 'interrupted')).toBeVisible();
-  await expect(replies(page)).toHaveText(['Hello']);
+  await expect(replies(page)).toHaveText([/^Lorem\b/]);
   expect(streams).toEqual([requestId]);
-  await complete(page, text, 'retry');
+  const answer = await complete(page, text, 'retry');
   expect(streams).toHaveLength(2);
   expect(streams[1]).not.toBe(requestId);
-  await expect(replies(page)).toHaveText([greeting]);
+  await expect(replies(page)).toHaveText([answer]);
 });
 
 test.describe('mobile', () => {
   test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   test('send, reopen using the drawer and clear device history', async ({ page }) => {
     await snapshot(page, 'mobile-empty');
-    await complete(page, probe + ' mobile');
+    const answer = await complete(page, probe + ' mobile');
     await snapshot(page, 'mobile-chat');
     await id(page, 'sidebar-toggle').click();
     await expect(id(page, 'conversation')).toBeVisible();
@@ -199,7 +209,7 @@ test.describe('mobile', () => {
     await expect(replies(page)).toHaveCount(0);
     await id(page, 'sidebar-toggle').click();
     await id(page, 'conversation').click();
-    await expect(replies(page)).toHaveText([greeting]);
+    await expect(replies(page)).toHaveText([answer]);
     await id(page, 'sidebar-toggle').click();
     await id(page, 'clear-history').click();
     await id(page, 'confirm').click();

@@ -234,5 +234,15 @@
     "evidence": "docs/progress.md#p2",
     "lastVerifiedRevision": "5778b4cf32aff2840e6fff979b50691e935afd43",
     "next": "Update the dated source and PDF together when the hosted stack changes."
+  },
+  {
+    "id": "B1",
+    "goal": "Offer a keyless streaming demo and visitor-funded OpenAI, Anthropic and Gemini chat",
+    "dependsOn": ["P2", "A5"],
+    "status": "verified",
+    "role": "master",
+    "evidence": "docs/progress.md#b1",
+    "lastVerifiedRevision": "ce27ff4e0630da1886a576d5650e792289ada97d",
+    "next": "Review supported model IDs and reasoning levels when provider APIs change. Live calls require a visitor's own credentials."
   }
 ]

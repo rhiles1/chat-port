@@ -1,6 +1,6 @@
 # Operating the public demo
 
-[Chat](https://chat.robhiles.com/), [the technical résumé (PDF)](https://chat.robhiles.com/info) and [the privacy notice](https://chat.robhiles.com/privacy) are open to visitors. Guests can chat without an account. On the first send, complete Turnstile if prompted. The Java demo streams **Hello, world!**. Local Ollama and the Windows chat history stay on the workstation.
+[Chat](https://chat.robhiles.com/), [the technical résumé (PDF)](https://chat.robhiles.com/info) and [the privacy notice](https://chat.robhiles.com/privacy) are open to visitors. Guests can chat without an account. On the first send, complete Turnstile if prompted. With no matching key, Java streams randomized Lorem ipsum. Both guests and account holders can add their own provider keys in the chat tab.
 
 ## Request path
 
@@ -8,6 +8,9 @@
 2. The outbound `modelport-chat` tunnel connects to Nginx at `127.0.0.1:8080` on one EC2 t3.small in us-east-2. The security group has no inbound rules. Use AWS Systems Manager for administration.
 3. Nginx serves Angular, limits API and sign-in traffic and proxies the stream to Spring. The API checks Host, Origin and CSRF. Each new guest session and each email send needs a fresh Turnstile token. The server checks Siteverify success, hostname and the matching action (`guest` or `email`). The widget site key is public.
 4. Guest transcripts live in IndexedDB. Spring Security authenticates account sessions using a hashed lookup key in Redis. PostgreSQL stores profile data, request metadata and signed-in conversations. Every read and write uses the authenticated owner. A second account ID check prevents stale tabs from saving under the wrong identity.
+5. The hosted default stays `demo`. A live send requires an explicit [catalog](../backend/src/main/resources/models.json) model and `X-ModelPort-Key` on `POST /api/chat/stream`. Spring uses the provider’s own auth header over HTTPS to `api.openai.com`, `api.anthropic.com` or `generativelanguage.googleapis.com`. It forwards the recent conversation and translates visible text to SSE. Redirects and automatic retries are disabled. Upstream failures produce fixed error codes.
+
+Never provision shared inference credentials. Keep request header and body capture off at Cloudflare, NGINX and Spring. Visitor keys pass through these systems in transit. The browser discards them on page exit, reload or identity change. Server request records keep only the provider family alongside the usual request metadata. Signed-in transcripts remain subject to the backup policy below.
 
 ## Google sign-in
 

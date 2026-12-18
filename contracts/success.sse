@@ -2,13 +2,28 @@ event: start
 data: {"requestId":"b1c32ec7-f769-49ab-9940-bc43f3a1b46c","model":"demo"}
 
 event: delta
-data: {"text":"Hello"}
+data: {"text":"Lorem"}
 
 event: delta
-data: {"text":", "}
+data: {"text":" ipsum"}
 
 event: delta
-data: {"text":"world!"}
+data: {"text":" dolor sit amet,"}
+
+event: delta
+data: {"text":" consectetur adipiscing elit."}
+
+event: delta
+data: {"text":" Sed do eiusmod"}
+
+event: delta
+data: {"text":" tempor incididunt"}
+
+event: delta
+data: {"text":" ut labore et dolore"}
+
+event: delta
+data: {"text":" magna aliqua."}
 
 event: done
 data: {"reason":"stop"}

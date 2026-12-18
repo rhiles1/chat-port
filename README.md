@@ -1,10 +1,13 @@
 # ModelPort
 
-ModelPort streams replies from **Gemma 3 12B** through Spring Boot and Nginx into an Angular workspace. The optional GPU profile runs Ollama on a private Docker network with cloud features disabled. The base configuration runs the deterministic Java demo. No hosted inference, account or API key is required.
+[ModelPort](https://chat.robhiles.com/) is a streaming chat app built with Angular, Spring Boot and NGINX. Try it as a guest, or sign in to sync conversations. The same model controls work either way.
 
-Open the [technical résumé](http://localhost:8080/info) or choose **Tech stack** in chat. NGINX serves the two-page PDF directly at `/info`. The résumé covers the application, streaming protocol, identity, AWS deployment and recovery. The chat and privacy links open a new tab.
+- **Demo** streams a different selection of Latin sentences on each send. You can stop, retry and save chats without a key. Demo requests stay on the ModelPort stack.
+- **Live** uses your own OpenAI, Anthropic or Google Gemini API key. Select **Choose model** to search by name, filter by provider and set a supported reasoning level. Choose **Add key** to connect that provider. The provider determines model access and bills your usage. Selecting a model without its key leaves the composer in Demo. A failed live request shows an error and requires a deliberate retry.
 
-The [public AWS demo](https://chat.robhiles.com/) runs the Java provider and streams **Hello, world!** Start as a guest or choose **Sign in**. Cloudflare Tunnel connects the site to AWS. Turnstile checks new guest sessions and email code requests. See the [privacy notice](https://chat.robhiles.com/privacy) and [deployment and recovery guide](docs/hosting.md).
+The browser keeps keys in memory for this tab. Reloading, leaving chat or changing sign-in clears them. Each live request passes the matching key and recent chat context through ModelPort to the selected provider over HTTPS. Use the key dialog only. Text pasted into a message becomes part of the transcript. Review [privacy](https://chat.robhiles.com/privacy) before sharing an earlier conversation.
+
+See the [technical résumé](https://chat.robhiles.com/info) for the application stack and AWS deployment, or the [operations guide](docs/hosting.md) for delivery and recovery. The [model catalog](backend/src/main/resources/models.json) is shared by Spring and Angular. Review reasoning options against [OpenAI](https://developers.openai.com/api/docs/models), [Anthropic](https://platform.claude.com/docs/en/build-with-claude/effort) and [Google](https://aistudio.google.com/docs/thinking) when updating it.
 
 ## Sign-in and synced chats
 
@@ -32,18 +35,7 @@ Open [development chat](http://localhost:18090/) and [Mailpit](http://127.0.0.1:
 
 Use Docker Desktop with Linux containers and Compose v2. Run the commands in PowerShell from the repository root. The initial build downloads dependencies and container images.
 
-### First-time Gemma setup
-
-The local profile requires NVIDIA GPU access in Docker. Tested on an RTX 4070 Ti SUPER with 16 GB VRAM, 32 GB system RAM and 15 GiB assigned to Docker. Keep space for the runtime image and an 8.2 GB copy of the installed model. The source is [Ollama Gemma 3 12B](https://ollama.com/library/gemma3:12b) Q4_K_M under the [Gemma Terms of Use](https://ai.google.dev/gemma/terms). This checkout imports the verified Ollama 0.40.22 Windows package. Run `ollama list` first. If it is missing, review the terms and install with `ollama pull gemma3:12b`.
-
-The one-shot importer checks the pinned manifest and all seven blob digests. It reads only model files, has no network, and can be rerun. Set `$env:MODELPORT_MODELS_DIR` if the models are outside `$HOME\.ollama\models`. A changed upstream package requires reviewing the new manifest before importing. No Windows Ollama process is required after import.
-
-```powershell
-docker compose -f compose.yaml -f ops/local.yaml --profile local run --rm --no-deps import-model
-if (-not (Test-Path .env)) { Copy-Item .env.example .env }
-```
-
-The two lines in `.env.example` select the GPU profile for subsequent commands on Windows. If you have an existing `.env`, merge those settings by hand. This workstation is already configured.
+The four-service stack needs no credentials or GPU. Existing checkouts that opted into the old GPU profile should stop that stack, set `COMPOSE_FILE=compose.yaml` and remove `COMPOSE_PROFILES=local` in their ignored `.env`. Keep the named volumes to preserve data.
 
 ### Start or restart
 
@@ -51,8 +43,6 @@ The two lines in `.env.example` select the GPU profile for subsequent commands o
 docker compose up -d --build --wait
 docker compose ps
 ```
-
-Look for **Gemma 3 12B** in the composer. A cold start can take about a minute. Ollama keeps the model in GPU memory for 15 minutes after use. Check GPU allocation during generation with `docker compose exec ollama ollama ps`. If the model is unavailable, start the runtime and choose **Check again**. The app never falls back to a different model.
 
 Open [localhost:8080](http://localhost:8080). Type a message and press Enter. Shift+Enter inserts a new line. Stop or Esc interrupts a reply. Retry sends a fresh request. Ctrl+K searches local conversations and Ctrl+/ shows the shortcuts. Use the menu beside the chat title to rename, export Markdown or JSON, or delete a conversation.
 
@@ -64,16 +54,14 @@ To stop and preserve the database and its credentials, run
 docker compose down
 ```
 
-### Switch to the demo
+Keep the database volumes when upgrading. Avoid `down -v` on the normal project.
 
-Stop the local stack with `docker compose down`, then run `docker compose -f compose.yaml up -d --build --wait` for the Java demo. Check the active provider with `(Invoke-RestMethod http://localhost:8080/api/bootstrap).model`. This selects only the four base services. Use `docker compose -f compose.yaml down` and then the regular start command above to restore Gemma. Do not use `down -v` on your normal project. It deletes the stored data, credentials and imported weights.
-
-## What stays local
+## Chat data and limits
 
 - Only Nginx publishes a port, on 127.0.0.1. It serves the Angular build and forwards same-origin API calls to Spring Boot. Local HTTP uses host-only HttpOnly SameSite=Strict cookies with Secure off. POST requests require matching Origin and CSRF protection.
 - Guest conversation text and partial replies live in this browser's IndexedDB. Clearing site data erases guest history. Exports are plain local files. Signed-in history lives in PostgreSQL.
-- Each send passes the latest complete turns and new text to the local API. Limits are 4,000 UTF-16 units per message, 31 messages, 16,000 units total and 64 KiB of JSON. The UI flags omitted turns. Interrupted replies remain visible and never resume automatically.
-- Gemma uses 8,192 context tokens and at most 512 generated tokens. A conservative 7,000-byte UTF-8 input budget reserves space for formatting and output. Earlier chats remain accessible. Starting a new chat keeps demo turns out of Gemma's context.
+- Each send passes the latest complete turns and new text to Spring. Limits are 4,000 UTF-16 units per message, 31 messages, 16,000 units total and 64 KiB of JSON. The UI flags omitted turns. Interrupted replies remain visible and never resume automatically.
+- A live request runs for at most 120 seconds and requests up to 4,096 output tokens. Stop signals the provider connection to close. The provider can still bill work already performed. ModelPort never supplies a fallback key.
 - Redis holds guest sessions for 30 minutes and account sessions for 24 hours. A Redis restart ends sessions. PostgreSQL stores request IDs, owner references, provider, status and timestamps separately from synced history. Deleting a chat leaves request metadata intact.
 - The `db-data` and `db-auth` volumes belong together. The first start generates a random database password shared with the API through a read-only mount. Keep both volumes when stopping. Redis is ephemeral.
 
@@ -100,4 +88,4 @@ Use `.\verify.ps1 -Port 18082` if the default test port 18080 is busy. Use `.\ve
 
 See [the API contract](contracts/openapi.yaml), [verification notes](docs/progress.md) and [goal ledger](goals.json).
 
-After import, run `.\verify-local.ps1` to exercise real Gemma on port 18082. It uses a disposable stack with its own database and runtime, sharing only the read-only `modelport_model-cache` volume. It exercises streaming, a context-dependent answer, Stop, an Ollama outage, recovery and restart. Allow enough GPU memory for the test runtime. If necessary stop the normal stack first and start it again afterward.
+For isolated development only, [the optional GPU profile](ops/local.yaml) has its own model importer and `verify-local.ps1` script. It requires the pinned weights and NVIDIA Docker support. The default project and AWS deployment run independently of this profile.

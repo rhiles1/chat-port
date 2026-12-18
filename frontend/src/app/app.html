@@ -113,6 +113,9 @@
       <strong>ModelPort</strong>
     }
     <div class="tools">
+      <button class="icon keys" aria-label="Keyboard shortcuts" title="Keyboard shortcuts" (click)="show('keys')">
+        <svg lucideKeyboard></svg>
+      </button>
       <a href="/info" type="application/pdf" class="icon" aria-label="Tech stack"
          title="Technical résumé (PDF)" target="_blank" rel="noopener">
         <svg lucideLayers></svg>
@@ -220,28 +223,77 @@
       <div class="challenge" #challenge></div>
       <div class="composer">
         <textarea #composer data-testid="composer" aria-label="Message" placeholder="Ask anything"
-          rows="1" [value]="draft()" (input)="draft.set(composer.value)" dir="auto"
+          rows="1" [value]="draft()" (input)="enterText(composer)" dir="auto"
           [attr.aria-invalid]="tooLong()" (keydown)="onEnter($event)"></textarea>
+        @if (draft().length > charLimit() - 500) {
+          <div class="counter" [class.danger]="tooLong()" role="status">{{ draft().length }}/{{ charLimit() }}</div>
+        }
         <div class="bar">
-          <button class="icon keys" aria-label="Keyboard shortcuts" title="Keyboard shortcuts" (click)="show('keys')">
-            <svg lucideKeyboard></svg>
-          </button>
           @if (provider()?.model === 'gemma3:12b') {
             <span class="provider" data-testid="provider">Gemma 3 12B</span>
-          }
-          @if (draft().length > charLimit() - 500) {
-            <span class="counter" [class.danger]="tooLong()" role="status">{{ draft().length }}/{{ charLimit() }}</span>
+          } @else if (models.catalog().length || models.connected().size) {
+            <button class="choose" data-testid="model-picker" (click)="modelDialog().choose()"
+              aria-haspopup="dialog" [disabled]="busy() || !!history.unsaved()"
+              [title]="models.selected()?.name ?? 'Choose model'">
+              @if (models.selected(); as model) {
+                <img [src]="'/providers/' + model.provider + '.svg'" alt="" width="18" height="18">
+                <span>{{ model.name }}</span>
+              } @else {
+                <span class="stack" aria-hidden="true">
+                  @for (id of providerIds; track id) {
+                    <span><img [src]="'/providers/' + id + '.svg'" alt="" width="15" height="15"></span>
+                  }
+                </span>
+                <span>Choose model</span>
+              }
+              <svg lucideChevronDown></svg>
+            </button>
+            @if (models.levels().length) {
+              <label class="effort" [class.chosen]="models.effort()" [title]="'Reasoning · ' + (models.effort() || 'Default')">
+                <svg lucideBrain></svg>
+                <span>{{ models.effort() || 'Reasoning' }}</span>
+                <svg lucideChevronDown></svg>
+                <select aria-label="Reasoning" data-testid="reasoning" [disabled]="busy()"
+                  #level (change)="models.effort.set(level.value)">
+                  <option value="" [selected]="!models.effort()">Default</option>
+                  @for (value of models.levels(); track value) {
+                    <option [value]="value" [selected]="models.effort() === value">{{ value }}</option>
+                  }
+                </select>
+              </label>
+            }
+            <button class="manage" data-testid="key-manager" aria-haspopup="dialog" (click)="modelDialog().manage()"
+              [attr.aria-label]="models.connected().size ? 'Manage keys' : 'Add key'"
+              [title]="models.connected().size ? 'Manage keys' : 'Add key'" [disabled]="busy()">
+              <svg lucideKeyRound></svg><span>{{ models.connected().size ? 'Manage keys' : 'Add key' }}</span>
+            </button>
           }
           @if (request()) {
             <button class="send stop" data-testid="stop" aria-label="Stop" title="Stop" (click)="stop()">
               <svg lucideSquare fill="currentColor"></svg>
             </button>
           } @else {
-            <button class="send" data-testid="send" aria-label="Send" title="Send" [disabled]="!sendable()"
+            <button class="send" data-testid="send" aria-label="Send" [title]="'Send · ' + routeName()" [disabled]="!sendable()"
               (click)="submit()"><svg lucideArrowUp></svg></button>
           }
         </div>
       </div>
+      @if (provider()?.model !== 'gemma3:12b') {
+        <div class="routing" role="status" [class.live]="models.live()">
+          <strong data-testid="model-status">{{ models.live() ? 'Live' : 'Demo' }}</strong>
+          @if (models.selected(); as model) {
+            @if (models.live()) {
+              <span>Using your {{ providers[model.provider].name }} key</span>
+            } @else {
+              <button (click)="modelDialog().manage()" [disabled]="busy()">Add {{ model.provider === 'google' ? 'a' : 'an' }} {{ providers[model.provider].name }} key for real replies</button>
+            }
+          } @else if (models.connected().size && !history.unsaved()) {
+            <button (click)="modelDialog().choose()" [disabled]="busy()">Choose a model to use your key</button>
+          } @else if (models.catalog().length) {
+            <button (click)="modelDialog().manage()" [disabled]="busy()">Add a key for real replies</button>
+          }
+        </div>
+      }
     </div>
   </section>
 </main>
@@ -249,6 +301,8 @@
 @if (toast()) { <div class="toast" role="status">{{ toast() }}</div> }
 
 <mp-account-dialog (changed)="sessionChanged($event)" (expired)="expire()" (notice)="notify($event)" />
+<mp-model-dialog [hasChat]="!!history.current()" (changed)="destinationChanged()"
+  (notice)="notify($event)" (resume)="resume($event)" />
 
 <dialog #dialog aria-labelledby="dialogTitle">
   <form (submit)="$event.preventDefault(); confirm()">
@@ -257,7 +311,7 @@
       @case ('rename') {
         <h2 id="dialogTitle">Rename chat</h2>
         <input #renameInput data-testid="rename-input" maxlength="100" required aria-label="Chat title"
-          [value]="name()" (input)="name.set(renameInput.value)">
+          [value]="name()" (input)="enterText(renameInput, true)">
       }
       @case ('delete') {
         <h2 id="dialogTitle">Delete chat?</h2>

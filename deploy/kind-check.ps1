@@ -50,10 +50,10 @@ function Test-DemoStream([string]$Origin) {
                 $frames += @{ event = $eventName; data = ($Matches[1] | ConvertFrom-Json); ms = $clock.ElapsedMilliseconds }
             }
         }
-        if (($frames.event -join ',') -ne 'start,delta,delta,delta,done' -or
+        if (($frames.event -join ',') -cnotmatch '^start,(delta,){6,}done$' -or
             $frames[0].data.requestId -ne $id -or $frames[0].data.model -ne 'demo' -or
-            ($frames[1..3].data.text -join '') -cne 'Hello, world!' -or
-            $frames[4].data.reason -ne 'stop' -or ($frames[3].ms - $frames[1].ms) -lt 400) {
+            ($frames[1..($frames.Count - 2)].data.text -join '') -cnotmatch '^Lorem ipsum\b[\s\S]+\.$' -or
+            $frames[-1].data.reason -ne 'stop' -or ($frames[-2].ms - $frames[1].ms) -lt 400) {
             throw 'Unexpected or buffered demo stream'
         }
         $query = "SELECT state FROM chat_requests WHERE request_id = '$id' AND provider = 'demo'"

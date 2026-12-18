@@ -64,7 +64,7 @@ async function send(prompt, expected, cancel = false) {
     return window.observed;
   });
   const text = (await reply.textContent()).trim();
-  expect(text).not.toBe('Hello, world!');
+  expect(text).not.toMatch(/^Lorem ipsum\b/);
   expect(text.length).toBeGreaterThan(0);
   if (!cancel) expect(text).toMatch(expected);
   expect(streams).toHaveLength(count + 1);

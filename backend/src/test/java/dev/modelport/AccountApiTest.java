@@ -1,5 +1,7 @@
 package dev.modelport;
 
+import java.io.ByteArrayInputStream;
+import java.io.InputStream;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -38,6 +40,7 @@ class AccountApiTest {
     @LocalServerPort int port;
     @Autowired StringRedisTemplate redis;
     @MockitoBean LoginDelivery delivery;
+    @MockitoBean ProviderTransport transport;
 
     @BeforeEach
     void setup() {
@@ -106,6 +109,34 @@ class AccountApiTest {
         assertThat(redis.hasKey(sessionKey)).isFalse();
         assertThat(replay.bootstrap().path("account").isNull()).isTrue();
         assertThat(replay.get("conversations").statusCode()).isEqualTo(401);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void signedInAccountCanStreamRemoteTextWithoutCreatingAGuest() throws Exception {
+        var browser = new Browser();
+        assertThat(browser.post("auth/request", Map.of("email", address)).statusCode()).isEqualTo(202);
+        var account = JSON.readTree(browser.verifyCode(outbox.remove()).body());
+        browser.owner = account.at("/account/id").asString();
+        assertThat(account.path("catalog").size()).isPositive();
+        String frames = """
+                data: {"type":"response.output_text.delta","delta":"visible reply"}
+
+                data: {"type":"response.completed"}
+
+                """;
+        HttpResponse<InputStream> response = mock(HttpResponse.class);
+        when(response.statusCode()).thenReturn(200);
+        when(response.body()).thenReturn(new ByteArrayInputStream(frames.getBytes()));
+        when(transport.send(any())).thenReturn(response);
+        browser.providerKey = "sk-synthetic-account-only";
+        var stream = browser.post("chat/stream", Map.of("model", "openai/gpt-5.4-mini", "reasoning", "low",
+                "messages", java.util.List.of(Map.of("role", "user", "content", "question"))));
+        assertThat(stream.statusCode()).isEqualTo(200);
+        assertThat(stream.body()).contains("openai/gpt-5.4-mini", "visible reply", "event:done")
+                .doesNotContain(browser.providerKey);
+        assertThat(browser.cookies).doesNotContainKey("MP_SESSION");
+        verify(transport).send(any());
     }
 
     @Test
@@ -254,6 +285,7 @@ class AccountApiTest {
         final Map<String, String> cookies = new HashMap<>();
         boolean csrf = true;
         String owner;
+        String providerKey;
         String originHeader = origin;
 
         Browser() throws Exception {
@@ -281,6 +313,7 @@ class AccountApiTest {
                 request.header("Cookie", String.join("; ", cookies.entrySet().stream().map(Object::toString).toList()));
             }
             if (owner != null) request.header("X-ModelPort-Account", owner);
+            if (providerKey != null && path.equals("chat/stream")) request.header(ChatInput.KEY_HEADER, providerKey);
             if (data != null) {
                 request.header("Content-Type", "application/json").header("Origin", originHeader);
                 if (csrf) request.header("X-CSRF-Token", cookies.get("MP_CSRF"));

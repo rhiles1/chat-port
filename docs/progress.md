@@ -128,3 +128,13 @@ At 5778b4c, NGINX serves the [technical résumé](../frontend/public/ModelPort-T
 Two builds produced identical bytes. Poppler rendered both pages for review. Text extraction confirmed the stack, page bounds, links and bookmarks. The local web server returned the full file, HEAD metadata and 206 byte ranges. Chromium opened the PDF from chat and the mobile privacy notice, preserving an unsent draft without posting a request.
 
 A separate hosted Compose fixture passed the PDF, bootstrap and sign-in checks. The activation check passed against that fixture and the preceding HTML release on the live host. The deployment script supports both formats so reverting the release also restores its previous overview.
+
+## B1
+
+At ce27ff4, guests and members can stream randomized Latin text or bring a provider key. The four-service project defaults to Demo. The picker searches 25 text models, offers per-model reasoning levels and shows which sends will use a key. Keys stay in tab memory between requests. A change of key or live destination starts a fresh conversation. Reopening an unrelated chat requires a choice before sharing recent turns with a provider.
+
+NGINX forwards the key only on the exact stream POST. Spring checks a fixed catalog, sends each key in the selected provider’s native header and translates visible text into the existing SSE format. The database migration permits three more provider families in request metadata. The code limits concurrency, closes canceled upstream requests and never retries a generation automatically.
+
+`./verify.ps1 -Port 18086` passed 60 Java tests, 78 Angular tests, 33 guest and public Chromium tests and two Mailpit account tests. The suite includes cancellation, cross-tab sign-out, older-chat consent, quota errors, exports, PostgreSQL and Redis recovery. The hosted Compose fixture and `./deploy/kind-check.ps1` also passed.
+
+A separate internal Docker network routed the three provider hostnames to an HTTPS test server with a disposable trust store. All 113 model and reasoning combinations (including the model without an effort setting) reached the expected server. All three rejected-key cases returned safe error codes. Chromium streamed through the packaged web and API containers at widths of 320, 390 and 1440 pixels. Synthetic keys and hidden reasoning were absent from the inspected logs, database and browser storage. These tests used simulated upstreams. No live credentials or billable inference were used.

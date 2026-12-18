@@ -2,6 +2,8 @@ package dev.modelport;
 
 import jakarta.servlet.http.Cookie;
 import java.io.IOException;
+import java.io.ByteArrayInputStream;
+import java.io.InputStream;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -12,13 +14,17 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import tools.jackson.databind.json.JsonMapper;
 
 import static java.net.http.HttpRequest.BodyPublishers.noBody;
@@ -43,6 +49,7 @@ class ChatApiTest {
     @Autowired JdbcClient db;
     @Autowired StringRedisTemplate redis;
     @Autowired RequestStore store;
+    @MockitoBean ProviderTransport transport;
     private final HttpClient http = HttpClient.newHttpClient();
 
     private record Guest(String csrf, String session) {
@@ -76,6 +83,8 @@ class ChatApiTest {
         assertThat(body.get("sessionActive").asBoolean()).isFalse();
         assertThat(body.get("available").asBoolean()).isTrue();
         assertThat(body.get("model").asString()).isEqualTo("demo");
+        assertThat(body.path("catalog").isArray()).isTrue();
+        assertThat(body.path("catalog").size()).isPositive();
         assertThat(body.path("turnstileSiteKey").isNull() || !body.has("turnstileSiteKey")).isTrue();
         assertThat(JSON.treeToValue(body.get("limits"), ChatProvider.Limits.class))
                 .isEqualTo(new ChatProvider.Limits(31, 4000, 16000, 0, 0, 65536));
@@ -84,6 +93,7 @@ class ChatApiTest {
         var created = send(post("sessions/guest", new Guest(csrf, "")));
         assertThat(created.statusCode()).isEqualTo(200);
         assertThat(JSON.readTree(created.body()).get("sessionActive").asBoolean()).isTrue();
+        assertThat(JSON.readTree(created.body()).path("catalog")).isEqualTo(body.get("catalog"));
         return new Guest(csrf, cookie(created, "MP_SESSION"));
     }
 
@@ -158,11 +168,11 @@ class ChatApiTest {
         assertThat(response.statusCode()).isEqualTo(200);
         assertThat(response.headers().firstValue("Content-Type").orElseThrow()).startsWith("text/event-stream");
         String[] frames = response.body().split("\n\n");
-        assertThat(frames).hasSize(5);
+        assertThat(frames).hasSize(16);
         assertThat(frames[0]).startsWith("event:start\ndata:").contains(id.toString(), "\"demo\"");
-        assertThat(frames).endsWith("event:delta\ndata:{\"text\":\"Hello\"}",
-                "event:delta\ndata:{\"text\":\", \"}", "event:delta\ndata:{\"text\":\"world!\"}",
-                "event:done\ndata:{\"reason\":\"stop\"}");
+        assertThat(frames[1]).isEqualTo("event:delta\ndata:{\"text\":\"Lorem\"}");
+        assertThat(frames[2]).contains(" ipsum");
+        assertThat(frames).endsWith("event:done\ndata:{\"reason\":\"stop\"}");
 
         var row = db.sql("SELECT * FROM chat_requests WHERE request_id = ?").param(id).query().singleRow();
         assertThat(row).containsOnlyKeys("request_id", "session_ref", "provider", "state", "started_at", "finished_at")
@@ -193,7 +203,7 @@ class ChatApiTest {
             problem(stream(owner, id.toString(), BODY), 409, "duplicate_request");
             assertThat(state(id)).isEqualTo("active");
             assertThat(it.next()).isEqualTo("event:delta");
-            assertThat(it.next()).contains("Hello");
+            assertThat(it.next()).contains("Lorem");
             assertThat(it.next()).isEmpty();
             assertThat(send(post(cancel, owner)).statusCode()).isEqualTo(204);
             assertThat(it.next()).isEqualTo("event:done");
@@ -266,6 +276,63 @@ class ChatApiTest {
         problem(stream(owner, key, " ".repeat(65536) + BODY), 413, "payload_too_large");
         assertThat(db.sql("SELECT COUNT(*) FROM chat_requests WHERE request_id = ?").param(id)
                 .query(Integer.class).single()).isZero();
+    }
+
+    @Test
+    void requiresOneMatchingHeaderAndAnAllowedModelAndReasoningBeforeDispatch() throws Exception {
+        var owner = guest();
+        var id = UUID.randomUUID();
+        String uuid = id.toString();
+        String key = "sk-synthetic-no-network";
+        String remote = BODY.replace("demo", "openai/gpt-5.4-mini");
+        problem(stream(owner, uuid, remote), 400, "missing_key");
+        problem(stream(owner, uuid, BODY).header(ChatInput.KEY_HEADER, key), 400, "invalid_request");
+        problem(post("sessions/guest", owner).header(ChatInput.KEY_HEADER, key), 400, "invalid_request");
+        problem(stream(owner, uuid, remote).header(ChatInput.KEY_HEADER, key).header(ChatInput.KEY_HEADER, key),
+                400, "invalid_request");
+        for (String invalid : List.of("short", "a".repeat(513), "key with spaces", "sk-ant-foreign-key",
+                "AQ.foreign", "AIza-foreign")) {
+            problem(stream(owner, uuid, remote).header(ChatInput.KEY_HEADER, invalid), 400, "invalid_request");
+        }
+        for (String invalid : List.of(
+                remote.replace("openai/gpt-5.4-mini", "openai/../../host"),
+                remote.replace("openai/gpt-5.4-mini", "https://elsewhere.invalid"),
+                remote.replace("synthetic storage sentinel", key),
+                remote.replace("\"model\"", "\"apiKey\":\"" + key + "\",\"model\""),
+                remote.replace("\"model\"", "\"reasoning\":\"bogus\",\"model\""),
+                remote.replace("\"model\"", "\"reasoning\":null,\"model\""),
+                BODY.replace("\"model\"", "\"reasoning\":\"low\",\"model\""))) {
+            problem(stream(owner, uuid, invalid).header(ChatInput.KEY_HEADER, key), 400, "invalid_request");
+        }
+        verifyNoInteractions(transport);
+        assertThat(db.sql("SELECT COUNT(*) FROM chat_requests WHERE request_id = ?").param(id)
+                .query(Integer.class).single()).isZero();
+    }
+
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    @SuppressWarnings("unchecked")
+    void remoteFailuresRemainSseAndNeverExposeOrPersistCredentials(CapturedOutput log) throws Exception {
+        var owner = guest();
+        var id = UUID.randomUUID();
+        String key = "sk-synthetic-private-marker";
+        String remote = BODY.replace("demo", "openai/gpt-5.4-mini");
+        HttpResponse<InputStream> rejected = mock(HttpResponse.class);
+        when(rejected.statusCode()).thenReturn(401);
+        when(rejected.body()).thenReturn(new ByteArrayInputStream(("invalid " + key).getBytes()));
+        when(transport.send(any())).thenReturn(rejected);
+        var response = send(stream(owner, id.toString(), remote).header(ChatInput.KEY_HEADER, key));
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.body()).contains("event:start", "openai/gpt-5.4-mini", "event:error", "invalid_key")
+                .doesNotContain(key, "event:done", "synthetic storage sentinel");
+        assertThat(send(post("sessions/guest", owner)).headers().allValues("Set-Cookie")).isEmpty();
+        var row = db.sql("SELECT * FROM chat_requests WHERE request_id = ?").param(id).query().singleRow();
+        assertThat(row).containsEntry("provider", "openai").containsEntry("state", "failed");
+        assertThat(row.toString()).doesNotContain(key, "gpt-5.4-mini", "synthetic storage sentinel");
+        assertThat(redis.keys("*" + key + "*")).isEmpty();
+        problem(stream(owner, id.toString(), remote).header(ChatInput.KEY_HEADER, key), 409, "duplicate_request");
+        verify(transport, times(1)).send(any());
+        assertThat(log.getAll()).doesNotContain(key, "synthetic storage sentinel");
     }
 
     @Test

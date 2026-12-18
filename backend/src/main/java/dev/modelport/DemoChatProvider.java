@@ -1,13 +1,24 @@
 package dev.modelport;
 
 import jakarta.annotation.PreDestroy;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
 final class DemoChatProvider implements ChatProvider {
-    private static final List<String> CHUNKS = List.of("Hello", ", ", "world!");
+    private static final List<List<String>> SENTENCES = List.of(
+            List.of(" Ut enim ad minim veniam,", " quis nostrud exercitation ullamco laboris."),
+            List.of(" Duis aute irure dolor in reprehenderit", " in voluptate velit esse cillum dolore."),
+            List.of(" Sed ut perspiciatis unde omnis", " iste natus error sit voluptatem."),
+            List.of(" Integer posuere erat a ante", " venenatis dapibus posuere velit aliquet."),
+            List.of(" Aenean eu leo quam.", " Pellentesque ornare sem lacinia quam."),
+            List.of(" Maecenas faucibus mollis interdum,", " vitae suscipit tellus mauris a diam."),
+            List.of(" Curabitur blandit tempus porttitor.", " Nulla vitae elit libero, a pharetra augue."),
+            List.of(" Donec id elit non mi porta", " gravida at eget metus."),
+            List.of(" Etiam porta sem malesuada magna", " mollis euismod et ultrices posuere."));
     private final ScheduledThreadPoolExecutor clock = new ScheduledThreadPoolExecutor(4);
 
     DemoChatProvider() {
@@ -22,7 +33,7 @@ final class DemoChatProvider implements ChatProvider {
 
     @Override
     public Cancellation stream(List<Turn> turns, Consumer<Event> receiver) {
-        // Keep only a cursor and receiver during playback. No turn text is retained.
+        // No turn text is retained.
         var playback = new Playback(receiver);
         playback.start();
         return playback;
@@ -30,31 +41,36 @@ final class DemoChatProvider implements ChatProvider {
 
     private final class Playback implements Runnable, Cancellation {
         private final Consumer<Event> receiver;
+        private final List<String> chunks = new ArrayList<>(List.of(
+                "Lorem", " ipsum dolor sit amet,", " consectetur adipiscing elit,", " sed do eiusmod tempor."));
         private int index;
         private java.util.concurrent.ScheduledFuture<?> next;
         private boolean canceled;
 
         Playback(Consumer<Event> receiver) {
             this.receiver = receiver;
+            var order = new ArrayList<>(SENTENCES);
+            Collections.shuffle(order);
+            order.subList(0, 5).forEach(chunks::addAll);
         }
 
         synchronized void start() {
             if (!canceled) {
-                next = clock.schedule(this, 400, TimeUnit.MILLISECONDS);
+                next = clock.schedule(this, index == 0 ? 250 : 130, TimeUnit.MILLISECONDS);
             }
         }
 
         @Override
         public void run() {
             try {
-                receiver.accept(new Delta(CHUNKS.get(index++)));
-                if (index == CHUNKS.size()) {
+                receiver.accept(new Delta(chunks.get(index++)));
+                if (index == chunks.size()) {
                     receiver.accept(new Complete(false));
                 } else {
                     start();
                 }
             } catch (RuntimeException ex) {
-                receiver.accept(new Failure());
+                receiver.accept(Failure.STREAM_FAILED);
             }
         }
 

@@ -94,7 +94,7 @@ class OllamaChatProviderTest {
         for (String reply : replies) {
             provider.stream(TURNS, events::add);
             if (reply.startsWith(DELTA)) assertThat(next()).isEqualTo(new ChatProvider.Delta("🍊"));
-            assertThat(next()).isEqualTo(new ChatProvider.Failure());
+            assertThat(next()).isEqualTo(ChatProvider.Failure.STREAM_FAILED);
         }
         assertThat(events).isEmpty();
         assertThat(pending).isEmpty();
@@ -145,7 +145,7 @@ class OllamaChatProviderTest {
         var request = new MockHttpServletRequest();
         request.setContent(json.writeValueAsBytes(Map.of("model", model,
                 "messages", List.of(new ChatProvider.Turn("user", text)))));
-        return ChatInput.parse(request, provider);
+        return ChatInput.parse(request, provider).turns();
     }
 
     private ChatProvider.Event next() throws InterruptedException {
