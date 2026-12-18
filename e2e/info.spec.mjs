@@ -7,6 +7,9 @@ test('both résumé URLs serve the same inline PDF with HEAD and byte ranges', a
   const app = await request.get('/');
   const policy = app.headers()['content-security-policy'];
   expect(policy).toContain("object-src 'none'");
+  const legacy = await request.head('/ModelPort-Technical-Resume.pdf', { maxRedirects: 0 });
+  expect(legacy.status()).toBe(301);
+  expect(legacy.headers()['location']).toBe('/info');
   let original;
   for (const path of ['/info', '/info/']) {
     const pdf = await request.get(path, { maxRedirects: 0 });
