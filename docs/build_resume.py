@@ -10,7 +10,7 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen.canvas import Canvas
 
-EDITION = datetime(2026, 12, 16, tzinfo=timezone.utc)
+EDITION = datetime(2026, 12, 18, tzinfo=timezone.utc)
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = ROOT / "frontend" / "public" / "ModelPort-Technical-Resume.pdf"
 FONTS = Path(os.environ.get("WINDIR", "C:/Windows")) / "Fonts"
@@ -21,19 +21,20 @@ PORTFOLIO = "https://www.robhiles.com/"
 APPLICATION = [
     ("Application stack", [
         ("Web client", "Angular 22.3  ·  TypeScript 6  ·  Angular CDK  ·  SCSS",
-         "Standalone components use Angular signals to render each reply. Angular Router loads "
-         "views on demand. CDK manages menus and focus, Lucide supplies icons, and idb stores "
-         "guest chats in IndexedDB. BroadcastChannel syncs sign-out across tabs."),
+         "Angular signals drive a searchable model picker and reasoning controls. CDK manages "
+         "menus and focus, Lucide supplies icons, and idb saves guest chats to IndexedDB. "
+         "BroadcastChannel syncs sign-out across tabs."),
         ("Java service", "Java 25  ·  Spring Boot 4.0.10  ·  Spring MVC  ·  Maven",
-         "Embedded Tomcat serves the API on Eclipse Temurin. Jackson maps JSON to Java records. "
-         "The demo provider streams a fixed greeting through the ChatProvider interface. Each "
-         "request has its own cancellation and completion handlers."),
+         "Embedded Tomcat serves the API. Java virtual threads read provider streams through "
+         "the JDK HTTP client. Jackson parses each event and the server forwards visible text."),
         ("Persistence", "PostgreSQL 17.9  ·  Spring JDBC  ·  HikariCP  ·  Flyway",
-         "Six Flyway migrations define accounts, conversations and request records. JdbcTemplate "
-         "queries filter chats by user ID. Version checks prevent stale tabs from overwriting edits. "
-         "JdbcClient records requests, and HikariCP pools database connections."),
+         "Seven Flyway migrations define accounts, conversations and request records. JdbcTemplate "
+         "filters chats by owner. Version checks keep stale tabs from overwriting newer edits."),
     ]),
     ("Streaming over HTTP", [
+        ("Model APIs", "OpenAI Responses  ·  Anthropic Messages  ·  Google Gemini",
+         "The browser holds keys in tab memory. Spring checks each model and reasoning level, "
+         "then forwards the matching key to a fixed HTTPS endpoint. It never saves the key."),
         ("Request", "Fetch API  ·  JSON  ·  OpenAPI 3.1",
          "The browser posts JSON to /api/chat/stream. Native Fetch helpers set the CSRF token "
          "and a UUID idempotency key directly, without Angular HTTP interceptors. PostgreSQL "
@@ -249,8 +250,8 @@ def build():
     c.setViewerPreference("DisplayDocTitle", "true")
 
     header(c, 1, "Full-stack chat application")
-    intro = ("ModelPort is a browser-based chat app hosted on AWS. Guests can start a conversation immediately. "
-             "Signing in with Google or an email code keeps chat history in sync across devices.")
+    intro = ("Visitors can try streaming chat with randomized Latin text or use their own API key for live replies. "
+             "Signing in with Google or an email code keeps conversations in sync across devices.")
     lines = simpleSplit(intro, "Text", 11.3, RIGHT - LEFT)
     for i, text in enumerate(lines):
         write(c, LEFT, 114 + 15 * i, text, "Text", 11.3)
